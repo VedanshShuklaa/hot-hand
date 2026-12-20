@@ -129,7 +129,8 @@ export class LiveTable implements Table {
   private async prepare(about: string) {
     const { match: m, me, key, address } = this, at = step(m), drafting = m.phase === Phase.Draft
     const targets = (card: Card): Card[] => (card === Card.Steal && !drafting ? m.players[1 - me].hand : [Card.None])
-    const choices = (drafting ? m.offer : m.players[me].hand).flatMap(card => targets(card).map(target => ({ card, target })))
+    // Stay is never in a hand, and can be locked in every turn.
+    const choices = (drafting ? m.offer : [...m.players[me].hand, Card.Stay]).flatMap(card => targets(card).map(target => ({ card, target })))
     const salt = new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from([...key.secretKey.slice(0, 32), ...address.toBytes(), at])))
     const prints = new Map(await Promise.all(choices.map(async c => [await fingerprint(address, at, me, c, salt), c] as const)))
     if (this.about !== about) return

@@ -32,9 +32,9 @@ function atDraft(rules: Rules = RULES) {
 }
 
 describe('starting a match', () => {
-  test('both players start with $100 and Buy, Sell, Hold', () => {
+  test('both players start with $100 and Sell, Buy, Short', () => {
     const m = firstTurn()
-    for (const p of m.players) expect(p.hand).toEqual([Card.Buy, Card.Sell, Card.Hold])
+    for (const p of m.players) expect(p.hand).toEqual([Card.Sell, Card.Buy, Card.Short])
     expect([$(m, 0), $(m, 1)]).toEqual([100, 100])
     expect(m.phase).toBe(Phase.Turn)
   })
@@ -126,20 +126,21 @@ describe('locking a card', () => {
   })
   test('works again after the bell', () => {
     const m = firstTurn()
-    ring(m, Card.Buy, Card.Hold)
+    ring(m, Card.Buy, Card.Stay)
     expect(canLock(m, 0, 11)).toBe(true)
   })
   test('is over after the third bell, when all that is left is the ride', () => {
     const m = firstTurn()
-    for (const card of [Card.Buy, Card.Sell, Card.Hold]) ring(m, card)
-    giveHand(m, 0, Card.Hold)
+    for (const card of [Card.Buy, Card.Sell, Card.Short]) ring(m, card)
+    giveHand(m, 0, Card.Buy)
     expect([m.phase, m.turn]).toEqual([Phase.Turn, 3])
     expect(canLock(m, 0, 31)).toBe(false)
   })
-  test('needs a card that can be played', () => {
+  test('can always be used to Stay, even with nothing playable in your hand', () => {
     const m = firstTurn()
     giveHand(m, 0, Card.Debt)
-    expect(canLock(m, 0, 1)).toBe(false)
+    expect(canLock(m, 0, 1)).toBe(true)
+    expect(canPlay(m, 0, Card.Stay)).toBe(true)
   })
 })
 
@@ -162,13 +163,13 @@ describe('showing a card', () => {
     lock(m, 0, 3)
     expect(show(m, 0, Card.AllIn, Card.None, 9)).toBe(false)
     expect(show(m, 0, Card.Buy, Card.None, 9)).toBe(true)
-    expect(show(m, 0, Card.Hold, Card.None, 9)).toBe(false)
+    expect(show(m, 0, Card.Stay, Card.None, 9)).toBe(false)
   })
   test('a locked card that is never shown costs you the burning card and the next one', () => {
     const m = firstTurn()
     lock(m, 0, 3)
     advance(m, 10, START)
-    expect(m.players[0].hand).toEqual([Card.Hold])
+    expect(m.players[0].hand).toEqual([Card.Short])
     expect(m.players[0].sol).toBe(0)
   })
 })
@@ -225,11 +226,12 @@ describe('what can be played', () => {
     m.players[0].cash = 0
     expect(canPlay(m, 0, Card.Buy)).toBe(false)
   })
-  test('you can hold with no cash left', () => {
+  test('you can Stay with no cash left', () => {
     const m = firstTurn()
     Object.assign(m.players[0], { cash: 0, sol: 100 * DOLLAR })
-    ring(m, Card.Hold)
-    expect(m.players[0].hand).toEqual([Card.Buy, Card.Sell])
+    ring(m, Card.Stay)
+    expect(m.players[0].hand).toEqual([Card.Buy, Card.Short])
+    expect(m.players[0].sol).toBe(100 * DOLLAR)
   })
 })
 
@@ -237,18 +239,28 @@ describe('the burning card', () => {
   test('is the one on the left: play nothing and it is gone at the bell', () => {
     const m = firstTurn()
     advance(m, 10, START)
-    expect(m.players[0].hand).toEqual([Card.Sell, Card.Hold])
+    expect(m.players[0].hand).toEqual([Card.Buy, Card.Short])
     advance(m, 20, START)
-    expect(m.players[0].hand).toEqual([Card.Hold])
+    expect(m.players[0].hand).toEqual([Card.Short])
   })
   test('is safe when you play any card', () => {
     const m = firstTurn()
-    ring(m, Card.Hold)
-    expect(m.players[0].hand).toEqual([Card.Buy, Card.Sell])
+    ring(m, Card.Buy)
+    expect(m.players[0].hand).toEqual([Card.Sell, Card.Short])
+  })
+  test('burns when you Stay: nothing is played, and the Stay lock looks like any other', () => {
+    const m = firstTurn()
+    lock(m, 0, 3)
+    expect([m.players[0].locked, m.players[0].shown]).toEqual([true, Card.None])
+    expect(show(m, 0, Card.Stay, Card.None, 9)).toBe(true)
+    advance(m, 10, START)
+    expect(m.players[0].hand).toEqual([Card.Buy, Card.Short])
+    expect([$(m, 0), m.players[0].sol]).toEqual([100, 0])
+    expect(m.log.some(e => e.kind === Ev.Play && e.card === Card.Stay)).toBe(true)
   })
   test('cards left after the ride burn too', () => {
     const m = firstTurn()
-    giveHand(m, 0, Card.Buy, Card.Sell, Card.Hold, Card.Debt)
+    giveHand(m, 0, Card.Buy, Card.Sell, Card.Short, Card.Debt)
     m.players[0].bill = 3 * DOLLAR
     for (let i = 0; i < 4; i++) advance(m, m.bell, START)
     expect(m.phase).toBe(Phase.Draft)
@@ -312,18 +324,18 @@ describe('picked cards', () => {
 describe('stealing', () => {
   test('takes the card you point at, to use from the next turn on', () => {
     const m = firstTurn()
-    giveHand(m, 0, Card.Steal, Card.Hold)
+    giveHand(m, 0, Card.Steal, Card.Shield)
     giveHand(m, 1, Card.Buy, Card.AllIn, Card.Sell)
     ring(m, [Card.Steal, Card.AllIn], Card.Buy)
-    expect(m.players.map(p => p.hand)).toEqual([[Card.Hold, Card.AllIn], [Card.Sell]])
+    expect(m.players.map(p => p.hand)).toEqual([[Card.Shield, Card.AllIn], [Card.Sell]])
     expect(m.log.find(e => e.card === Card.Steal)!.taken).toBe(Card.AllIn)
   })
   test('misses when the rival plays that card at the same bell', () => {
     const m = firstTurn()
-    giveHand(m, 0, Card.Steal, Card.Hold)
+    giveHand(m, 0, Card.Steal, Card.Shield)
     giveHand(m, 1, Card.Buy, Card.AllIn)
     ring(m, [Card.Steal, Card.AllIn], Card.AllIn)
-    expect(m.players.map(p => p.hand)).toEqual([[Card.Hold], [Card.Buy]])
+    expect(m.players.map(p => p.hand)).toEqual([[Card.Shield], [Card.Buy]])
     expect(m.players[1].sol).toBe(100 * DOLLAR)
     expect(m.log.find(e => e.card === Card.Steal)!.taken).toBe(Card.None)
   })
@@ -351,8 +363,9 @@ describe('stealing', () => {
   test('a stolen card lies left of your Debt', () => {
     const m = firstTurn()
     giveHand(m, 0, Card.Steal, Card.Debt)
-    ring(m, [Card.Steal, Card.Hold])
-    expect(m.players[0].hand).toEqual([Card.Hold, Card.Debt])
+    giveHand(m, 1, Card.Shield)
+    ring(m, [Card.Steal, Card.Shield])
+    expect(m.players[0].hand).toEqual([Card.Shield, Card.Debt])
   })
   test('needs something to take, and Debt does not count', () => {
     const m = firstTurn()
@@ -373,18 +386,18 @@ describe('the draft', () => {
     expect([m.phase, m.offer]).toEqual([Phase.Draft, NOTHING])
     expect(lock(m, 0, 41)).toBe(false)
   })
-  test('randomness deals two cards each and offers both the same three, the last always the devil', () => {
+  test('randomness shuffles each Buy and Sell and offers both the same three, the last always the devil', () => {
     const m = atDraft()
-    expect(deal(m, seed(0, 0, 0, 2, 0, 0, 1, 0), 41)).toBe(true)
-    expect(m.players.map(p => p.basics)).toEqual([[Card.Buy, Card.Sell], [Card.Hold, Card.Buy]])
+    expect(deal(m, seed(0, 0, 0, 1, 0, 0, 1, 0), 41)).toBe(true)
+    expect(m.players.map(p => p.basics)).toEqual([[Card.Sell, Card.Buy], [Card.Buy, Card.Sell]])
     expect(m.offer).toEqual([Card.CashOut, Card.AllIn, Card.Devil])
     expect(m.bell).toBe(41 + RULES.draftSecs)
   })
-  test('the two cards you are dealt are always different', () => {
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+  test('every round deals both Buy and Sell', () => {
+    for (let a = 0; a < 4; a++) {
       const m = atDraft()
-      deal(m, seed(a, b), 41)
-      expect(new Set(m.players[0].basics).size).toBe(2)
+      deal(m, seed(a), 41)
+      expect([...m.players[0].basics].sort()).toEqual([Card.Buy, Card.Sell])
     }
   })
   test('so are the two specials', () => {
@@ -411,7 +424,7 @@ describe('the draft', () => {
     expect(m.phase).toBe(Phase.Draft)
     advance(m, 45, START)
     expect([m.phase, m.round, m.bell]).toEqual([Phase.Deal, 1, 45 + RULES.dealSecs])
-    expect(m.players.map(p => p.hand)).toEqual([[Card.CashOut, Card.Buy, Card.Sell], [Card.Buy, Card.Sell, Card.AllIn]])
+    expect(m.players.map(p => p.hand)).toEqual([[Card.CashOut, Card.Sell, Card.Buy], [Card.Sell, Card.Buy, Card.AllIn]])
     expect(m.log.filter(e => e.kind === Ev.Pick).map(e => [e.who, e.card])).toEqual([[0, Card.CashOut], [1, Card.AllIn]])
   })
   test('only an offered card can be picked', () => {
@@ -432,7 +445,7 @@ describe('the draft', () => {
     const m = atDraft()
     advance(m, 40 + RULES.seedSecs, START)
     expect(m.phase).toBe(Phase.Deal)
-    for (const p of m.players) expect(p.hand).toEqual([Card.Buy, Card.Sell, Card.Hold])
+    for (const p of m.players) expect(p.hand).toEqual([Card.Sell, Card.Buy, Card.Short])
   })
   test('price moves between rounds do not touch your money', () => {
     const m = firstTurn()
@@ -515,24 +528,24 @@ describe('the draft', () => {
       advance(m, m.bell - 5, moved(-0.13))
       expect([m.winner, m.end]).toEqual([-1, End.Knockout])
     })
-    test('the round after a deal, one of your cards is Debt, and it lies on the right', () => {
+    test('the round after a deal, Debt takes the place of Buy, and it lies on the right', () => {
       for (const place of [0, 1, 2]) {
         const m = signed()
         while (m.phase === Phase.Turn) advance(m, m.bell, START)
         deal(m, seed(0, 1, place, 0, 1, 0, 1, 0), m.bell - 5)
-        expect(m.players[0].basics).toEqual([Card.Buy, Card.Debt])
+        expect(m.players[0].basics).toEqual([Card.Sell, Card.Debt])
         expect(m.players[1].basics).not.toContain(Card.Debt)
         picks(m, Card.AllIn, Card.AllIn)
-        expect(m.players[0].hand).toEqual(place % 2 ? [Card.Buy, Card.AllIn, Card.Debt] : [Card.AllIn, Card.Buy, Card.Debt])
+        expect(m.players[0].hand).toEqual(place % 2 ? [Card.Sell, Card.AllIn, Card.Debt] : [Card.AllIn, Card.Sell, Card.Debt])
       }
     })
     test('Debt cannot be played, burns last and costs its bill', () => {
       const m = firstTurn()
-      giveHand(m, 0, Card.Hold, Card.Hold, Card.Debt)
+      giveHand(m, 0, Card.Shield, Card.Shield, Card.Debt)
       m.players[0].bill = 3 * DOLLAR
       expect(canPlay(m, 0, Card.Debt)).toBe(false)
-      ring(m, Card.Hold)
-      ring(m, Card.Hold)
+      ring(m, Card.Shield)
+      ring(m, Card.Shield)
       expect($(m, 0)).toBe(100)
       advance(m, m.bell, START)
       expect($(m, 0)).toBe(97)

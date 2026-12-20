@@ -42,19 +42,19 @@ function wanted(m: Match, who: number, rnd: () => number) {
 function bestSteal(m: Match, who: number): Card {
   const rival = m.players[1 - who], holding = solValue(rival, m.index) > 0
   const order: Card[] = holding
-    ? [Card.CashOut, Card.Sell, Card.Devil, Card.Shield, Card.AllIn, Card.Short, Card.Buy, Card.Steal, Card.Hold]
-    : [Card.Devil, Card.AllIn, Card.Buy, Card.Short, Card.CashOut, Card.Sell, Card.Shield, Card.Steal, Card.Hold]
+    ? [Card.CashOut, Card.Sell, Card.Devil, Card.Shield, Card.AllIn, Card.Short, Card.Buy, Card.Steal]
+    : [Card.Devil, Card.AllIn, Card.Buy, Card.Short, Card.CashOut, Card.Sell, Card.Shield, Card.Steal]
   return order.find(c => rival.hand.includes(c)) ?? Card.None
 }
 
-/** Chooses a card for the next bell, or null to let it go by. */
+/** Chooses a card for the next bell. Staying is locked like any card, so the rival can't tell. */
 export function chooseCard(m: Match, who: number, rnd: () => number): Choice | null {
   const p = m.players[who]
   if (m.phase !== Phase.Turn) return null
   const goal = wanted(m, who, rnd), mine = worth(m, who), miss = (e: number) => Math.abs(e - goal) / mine
   const burning = p.hand[0], lastTurn = m.turn === m.rules.turns - 1
   // Letting the turn go is free when the burning card is no use, or when the round is ending anyway.
-  const useful = burning !== undefined && burning !== Card.Debt && burning !== Card.Hold && !lastTurn
+  const useful = burning !== undefined && burning !== Card.Debt && !lastTurn
   let best: Choice | null = null
   let cost = miss(exposure(m, who)) + (useful ? 0.25 : 0)
   for (const card of new Set(p.hand)) {
@@ -64,7 +64,7 @@ export function chooseCard(m: Match, who: number, rnd: () => number): Choice | n
     if (card === Card.Steal) c -= solValue(m.players[1 - who], m.index) > 0 ? 0.25 : 0.1
     if (c < cost) { cost = c; best = { card, target: card === Card.Steal ? bestSteal(m, who) : Card.None } }
   }
-  return best
+  return best ?? { card: Card.Stay, target: Card.None }
 }
 
 /** Picks one of the three cards on offer. */

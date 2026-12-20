@@ -21,7 +21,7 @@ export interface Cast {
   claw: HandView; gloves: readonly [HandView, HandView]
 }
 
-const SHOUTS: Partial<Record<Card, string>> = { [Card.Hold]: 'Hold!', [Card.AllIn]: 'All in!', [Card.CashOut]: 'Cash out!', [Card.Shield]: 'Shield!', [Card.Steal]: 'Too late!' }
+const SHOUTS: Partial<Record<Card, string>> = { [Card.Stay]: 'Stay!', [Card.AllIn]: 'All in!', [Card.CashOut]: 'Cash out!', [Card.Shield]: 'Shield!', [Card.Steal]: 'Too late!' }
 const SPENDS: readonly Card[] = [Card.Buy, Card.AllIn, Card.Devil, Card.Short]
 const EARNS: readonly Card[] = [Card.Sell, Card.CashOut]
 

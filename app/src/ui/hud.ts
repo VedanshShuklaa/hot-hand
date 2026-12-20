@@ -77,6 +77,8 @@ export class Hud {
   private lists = make('div', 'lists')
   private row = make('div', 'row')
   private said = make('p', 'said')
+  /** Locks Stay: nothing is played, and the card on fire burns. */
+  readonly stay = make('button', 'press second stay at', 'Stay')
   private text = new Map<Element, string>()
 
   constructor(parent: HTMLElement) {
@@ -84,9 +86,12 @@ export class Hud {
     this.title.append(make('h1', '', 'Hot Hand'), this.round, this.sound)
     Object.assign(this.link, { target: '_blank', rel: 'noopener' })
     this.sound.type = 'button'
+    this.stay.type = 'button'
+    this.stay.hidden = true
+    this.stay.setAttribute('aria-label', 'Stay: play nothing, and the card on fire burns')
     this.said.setAttribute('role', 'status')
     this.sheet.append(this.big, this.small, this.slip, this.lists, this.row, this.link)
-    this.root.append(this.title, this.purses[1].box, this.purses[0].box, this.hintLine, this.sheet, this.said)
+    this.root.append(this.title, this.purses[1].box, this.purses[0].box, this.hintLine, this.stay, this.sheet, this.said)
     parent.append(this.root)
   }
 
@@ -100,7 +105,7 @@ export class Hud {
   place(l: Layout) {
     this.root.style.setProperty('--s', l.s.toFixed(4))
     this.root.classList.toggle('wide', l.wide)
-    const boxes: [HTMLElement, Box][] = [[this.title, l.title], [this.purses[0].box, l.myMoney], [this.purses[1].box, l.rivalMoney], [this.hintLine, l.hint]]
+    const boxes: [HTMLElement, Box][] = [[this.title, l.title], [this.purses[0].box, l.myMoney], [this.purses[1].box, l.rivalMoney], [this.hintLine, l.hint], [this.stay, l.stay]]
     for (const [e, b] of boxes) Object.assign(e.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` })
     // On a phone it fits into the place of your cards, so your money above them stays in view.
     this.sheet.style.paddingBottom = `${l.wide ? l.h * 0.07 : 13 * l.s}px`
@@ -108,10 +113,11 @@ export class Hud {
 
   setRound(text: string) { this.write(this.round, text) }
   setPurse(side: number, money: string, split: string) { this.write(this.purses[side].money, money); this.write(this.purses[side].split, split) }
+  showStay(on: boolean) { this.stay.hidden = !on }
   setHint(text: string, urgent = false) { this.write(this.hintLine, text); this.hintLine.classList.toggle('urgent', urgent) }
   /** Tells screen readers about something that only shows as a picture. */
   say(text: string) { this.write(this.said, text) }
-  showPlaying(on: boolean) { for (const e of [this.purses[0].box, this.purses[1].box, this.hintLine, this.title]) e.hidden = !on }
+  showPlaying(on: boolean) { if (!on) this.showStay(false); for (const e of [this.purses[0].box, this.purses[1].box, this.hintLine, this.title]) e.hidden = !on }
   showSheet(sheet: Sheet | null) {
     this.sheet.hidden = !sheet
     if (!sheet) return

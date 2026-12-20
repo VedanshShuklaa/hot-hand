@@ -157,7 +157,7 @@ export function swing(card: Card, rules: Rules = RULES, n = N): string {
         if (c && lock(m, who, t)) chosen[who] = c
       }
       // The rival has the card in this test too, so it is taken away again.
-      if (m.round === round && m.phase === Phase.Deal) m.players[1 - me].hand = m.players[1 - me].hand.map(c => (c === card ? Card.Hold : c))
+      if (m.round === round && m.phase === Phase.Deal) m.players[1 - me].hand = m.players[1 - me].hand.filter(c => c !== card)
       chosen.forEach((c, who) => { if (c && show(m, who, c.card, c.target, t)) chosen[who] = null })
     }
     if (!first) continue

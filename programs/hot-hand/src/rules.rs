@@ -35,8 +35,8 @@ const SEED_SECS: i64 = 6;
 const SHOW_SECS: i64 = 1;
 /// When no price has come for this long after a bell, the match is off.
 const VOID_SECS: i64 = 60;
-/// The first hand, and what the two cards you don't choose are drawn from.
-const BASICS: [Card; 3] = [Card::Buy, Card::Sell, Card::Hold];
+/// Both players start with these, and get them again whenever a round's randomness is late.
+const OPENING: [Card; 3] = [Card::Sell, Card::Buy, Card::Short];
 const POOL: [Card; 5] = [
     Card::AllIn,
     Card::CashOut,
@@ -53,7 +53,8 @@ pub enum Card {
     None,
     Buy,
     Sell,
-    Hold,
+    /// Never dealt: anyone may lock it during a turn. It does nothing, and the card on fire burns.
+    Stay,
     AllIn,
     CashOut,
     Short,
@@ -201,7 +202,7 @@ impl Player {
             mark: ONE,
             lev: 1,
             short_mark: ONE,
-            hand: BASICS,
+            hand: OPENING,
             ..Self::default()
         }
     }
@@ -298,7 +299,7 @@ impl Player {
                 self.short_mark = index;
                 amount
             }
-            Card::None | Card::Hold | Card::Steal | Card::Debt => 0,
+            Card::None | Card::Stay | Card::Steal | Card::Debt => 0,
         }
     }
 }
@@ -424,10 +425,10 @@ impl Match {
                 take(&mut p.hand, slot);
             }
         }
-        // Nothing shown costs the burning card, and a lock that was never shown costs one more.
+        // Staying or showing nothing costs the burning card, and a lock that was never shown costs one more.
         let mut burns = self.players.map(|p| match (p.shown, p.locked) {
             (Card::None, true) => 2,
-            (Card::None, false) => 1,
+            (Card::None, false) | (Card::Stay, _) => 1,
             _ => 0,
         });
         let slots = [0, 1].map(|who: usize| {
@@ -501,7 +502,7 @@ impl Match {
             let place = self.roll(who * 3 + 2);
             let first = self.offer[0];
             let p = &mut self.players[who];
-            p.hand = BASICS;
+            p.hand = OPENING;
             if first != Card::None {
                 let card = if p.shown == Card::None {
                     first
@@ -555,7 +556,13 @@ impl Match {
 
     fn can_play(&self, who: usize, card: Card, target: Card) -> bool {
         let p = &self.players[who];
-        if self.phase != Phase::Turn || self.turn >= TURNS || slot_of(&p.hand, card).is_none() {
+        if self.phase != Phase::Turn || self.turn >= TURNS {
+            return false;
+        }
+        if card == Card::Stay {
+            return true;
+        }
+        if slot_of(&p.hand, card).is_none() {
             return false;
         }
         let sol = p.sol_value(self.index);
@@ -566,7 +573,7 @@ impl Match {
             Card::Steal => {
                 target != Card::Debt && slot_of(&self.players[1 - who].hand, target).is_some()
             }
-            Card::Hold | Card::Shield => true,
+            Card::Stay | Card::Shield => true,
             Card::None | Card::Debt => false,
         }
     }
@@ -586,9 +593,7 @@ impl Match {
         let p = &self.players[who];
         let open = match self.phase {
             Phase::Draft => !self.needs_cards(),
-            Phase::Turn => {
-                self.turn < TURNS && p.hand.iter().any(|c| !matches!(c, Card::None | Card::Debt))
-            }
+            Phase::Turn => self.turn < TURNS,
             _ => false,
         };
         if !open || p.locked || self.last_moment(now) {
@@ -626,7 +631,7 @@ impl Match {
         self.phase == Phase::Draft && self.offer[0] == Card::None
     }
 
-    /// Delivers the round's randomness: each player's next two cards, and the three both pick from.
+    /// Delivers the round's randomness: the order of each player's Buy and Sell, and the three cards both pick from. Debt takes Buy's place.
     pub fn deal(&mut self, seed: [u8; 32], now: i64) -> bool {
         if !self.needs_cards() {
             return false;
@@ -634,10 +639,13 @@ impl Match {
         self.seed = seed;
         let rolls: [usize; 8] = std::array::from_fn(|slot| self.roll(slot));
         for (who, p) in self.players.iter_mut().enumerate() {
-            let mut bag = BASICS;
-            let first = take(&mut bag, rolls[who * 3] % 3);
-            let second = take(&mut bag, rolls[who * 3 + 1] % 2);
-            p.basics = [first, if p.owed > 0 { Card::Debt } else { second }];
+            p.basics = if p.owed > 0 {
+                [Card::Sell, Card::Debt]
+            } else if rolls[who * 3] % 2 == 1 {
+                [Card::Buy, Card::Sell]
+            } else {
+                [Card::Sell, Card::Buy]
+            };
             if p.owed > 0 {
                 p.bill = std::mem::take(&mut p.owed);
             }

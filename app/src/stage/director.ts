@@ -92,7 +92,9 @@ export class Director {
     this.rivalHits = hits(i => this.pressRival(i), () => this.hands[1])
     this.offerHits = hits(i => this.pressOffer(i), () => this.offers)
     this.handHits = hits(i => this.pressHand(i), () => this.hands[0])
+    hud.stay.addEventListener('click', () => this.pressStay())
     addEventListener('keydown', e => {
+      if ((e.key === '4' || e.key === 's') && !e.repeat && !this.offers.length) return this.pressStay()
       const i = ['1', '2', '3'].indexOf(e.key)
       if (i < 0 || e.repeat) return
       if (this.offers.length) this.pressOffer(i)
@@ -265,7 +267,7 @@ export class Director {
   /** Whether a player is choosing a card for the next bell, as far as anyone can see. */
   private locked(m: Match, side: Side) { return this.players(m)[side].locked || (side === 0 && !!this.table!.mine) }
   /** Whether the card on the left of this hand burns at the next bell. */
-  private burning(m: Match, side: Side) { return m.phase === Phase.Turn && m.turn < m.rules.turns && this.hands[side].length > 0 && !this.locked(m, side) }
+  private burning(m: Match, side: Side) { return m.phase === Phase.Turn && m.turn < m.rules.turns && this.hands[side].length > 0 && (!this.locked(m, side) || (side === 0 && this.table!.mine?.card === Card.Stay)) }
 
   /** A locked card lies face down until the bell. One that was turned down goes back. */
   private layDown(m: Match, move = true) {
@@ -437,6 +439,7 @@ export class Director {
 
     this.showMoney(m, dt)
     this.showHits(m, turn && !ride, draft)
+    hud.showStay(turn && !ride && !this.ended && !table.mine && canLock(m, table.me, table.now))
     const text = table.stopped ? "The live price stopped coming in. The match goes on when it's back." : this.stealing ? 'Point at the card you want. If they play it this turn, you get nothing.' : hint(m, table.me, left, table.coin, table.mine?.card)
     hud.setHint(text, this.stealing || (hurry && this.burning(m, 0)))
     hud.setRound(`Round ${m.round + 1} of ${m.rules.rounds}. ${table.coin.symbol} at ${m.rules.boost[m.round]}x.${table.lag ? ` Your last card took ${table.lag} ms to lock.` : ''}`)
@@ -804,6 +807,12 @@ export class Director {
     if (targets.length === 1) return void (t.lock(Card.Steal, targets[0]) || this.no(view))
     this.stealing = !this.stealing
     this.sound.flick()
+  }
+  private pressStay() {
+    const t = this.table
+    if (!t || t.mine || !canLock(t.match, t.me, t.now) || t.match.phase !== Phase.Turn) return
+    this.stealing = false
+    if (!t.lock(Card.Stay)) this.sound.no()
   }
   private pressRival(i: number) {
     const view = this.hands[1][i]

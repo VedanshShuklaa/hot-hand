@@ -1,6 +1,6 @@
 # Hot Hand
 
-A card duel for two players on a live coin price, played for a real bet. Both players agree on a coin (SOL, BTC, ETH, XRP or BNB, or a random one) and lock the same bet in SOL. Inside the match each starts with $100 of play money. Every ten seconds both lock one card face down: Buy, Sell, Hold, or a special card picked between rounds. At the bell both cards turn over and fill at the same price. After four rounds the richer portfolio takes both bets. The play money only decides who wins.
+A card duel for two players on a live coin price, played for a real bet. Both players agree on a coin (SOL, BTC, ETH, XRP or BNB, or a random one) and lock the same bet in SOL. Inside the match each starts with $100 of play money. Every ten seconds both lock one card face down: Buy, Sell, a special card picked between rounds, or Stay, which plays nothing and lets the card on fire burn. Every round deals Buy and Sell, so a hand is never dead. At the bell both cards turn over and fill at the same price. After four rounds the richer portfolio takes both bets. The play money only decides who wins.
 
 It runs on Solana devnet only. Nothing here uses real money.
 

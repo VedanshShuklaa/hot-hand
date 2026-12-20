@@ -14,7 +14,8 @@ export const DOLLAR = 10_000
 /** The coin's value in the match starts at 1.0 and moves faster than the real price. */
 export const ONE = 1_000_000_000
 
-export const Card = { None: 0, Buy: 1, Sell: 2, Hold: 3, AllIn: 4, CashOut: 5, Short: 6, Steal: 7, Shield: 8, Devil: 9, Debt: 10 } as const
+/** Stay is never dealt: anyone may lock it during a turn. It does nothing, and the card on fire burns. */
+export const Card = { None: 0, Buy: 1, Sell: 2, Stay: 3, AllIn: 4, CashOut: 5, Short: 6, Steal: 7, Shield: 8, Devil: 9, Debt: 10 } as const
 export type Card = (typeof Card)[keyof typeof Card]
 
 /** Wait: the match hasn't begun. Deal: cards are landing. Turn: the coin is moving. Draft: pick a card. Over: it's done. */
@@ -94,7 +95,8 @@ export interface Match {
   seq: number; log: LogEntry[]
 }
 
-const BASICS: readonly Card[] = [Card.Buy, Card.Sell, Card.Hold]
+/** Both players start with these, and get them again whenever a round's randomness is late. */
+const OPENING: readonly Card[] = [Card.Sell, Card.Buy, Card.Short]
 const POOL: readonly Card[] = [Card.AllIn, Card.CashOut, Card.Short, Card.Steal, Card.Shield]
 const CENT = DOLLAR / 100
 const LOG_SIZE = 16
@@ -104,7 +106,7 @@ const mulDiv = (a: number, b: number, c: number) => Number((BigInt(a) * BigInt(b
 
 const newPlayer = (rules: Rules): Player => ({
   cash: rules.start, sol: 0, mark: ONE, lev: 1, short: 0, shortMark: ONE, shield: false,
-  hand: [...BASICS], locked: false, shown: Card.None, target: Card.None, owed: 0, bill: 0, basics: [],
+  hand: [...OPENING], locked: false, shown: Card.None, target: Card.None, owed: 0, bill: 0, basics: [],
 })
 
 export const createMatch = (now: number, price: number, rules: Rules = RULES): Match => ({
@@ -254,10 +256,10 @@ function flip(m: Match, at: number) {
   for (const p of m.players) {
     endTurn(p, m.index)
     // Cards leave the hands before anyone steals, so a card that is being played can't be taken.
-    if (p.shown) p.hand.splice(p.hand.indexOf(p.shown), 1)
+    if (p.shown && p.shown !== Card.Stay) p.hand.splice(p.hand.indexOf(p.shown), 1)
   }
-  // Nothing shown costs the burning card, and a lock that was never shown costs one more.
-  const burns = m.players.map(p => (p.shown ? 0 : p.locked ? 2 : 1))
+  // Staying or showing nothing costs the burning card, and a lock that was never shown costs one more.
+  const burns = m.players.map(p => (p.shown === Card.Stay ? 1 : p.shown ? 0 : p.locked ? 2 : 1))
   const slots = m.players.map((p, who) => (p.shown === Card.Steal ? m.players[1 - who].hand.indexOf(p.target) : -1))
   const taken = slots.map((slot, who) => {
     if (slot < 0) return Card.None
@@ -298,7 +300,7 @@ function endRound(m: Match, at: number) {
 
 function dealHands(m: Match, at: number) {
   m.players.forEach((p, who) => {
-    p.hand = [...BASICS]
+    p.hand = [...OPENING]
     if (m.offer.length) {
       const card = p.shown || m.offer[0], debt = p.basics[1] === Card.Debt
       if (card === Card.Devil) p.owed += m.rules.fee
@@ -331,7 +333,9 @@ export function advance(m: Match, now: number, price: number, at = now) {
 /** Whether this card in your hand could be played at the next bell. */
 export function canPlay(m: Match, who: number, card: Card, target: Card = Card.None): boolean {
   const p = m.players[who]
-  if (m.phase !== Phase.Turn || m.turn >= m.rules.turns || !p.hand.includes(card)) return false
+  if (m.phase !== Phase.Turn || m.turn >= m.rules.turns) return false
+  if (card === Card.Stay) return true
+  if (!p.hand.includes(card)) return false
   const sol = solValue(p, m.index)
   switch (card) {
     case Card.Buy: case Card.AllIn: case Card.Short: return p.cash >= CENT
@@ -341,7 +345,7 @@ export function canPlay(m: Match, who: number, card: Card, target: Card = Card.N
       const theirs = m.players[1 - who].hand
       return target ? target !== Card.Debt && theirs.includes(target) : theirs.some(c => c !== Card.Debt)
     }
-    case Card.Hold: case Card.Shield: return true
+    case Card.Shield: return true
     default: return false
   }
 }
@@ -355,7 +359,7 @@ const lastMoment = (m: Match, now: number) => now >= m.bell - m.rules.showSecs
 export function canLock(m: Match, who: number, now: number): boolean {
   const p = m.players[who]
   if (p.locked || lastMoment(m, now)) return false
-  return m.phase === Phase.Draft ? m.offer.length > 0 : m.phase === Phase.Turn && m.turn < m.rules.turns && p.hand.some(c => c !== Card.Debt)
+  return m.phase === Phase.Draft ? m.offer.length > 0 : m.phase === Phase.Turn && m.turn < m.rules.turns
 }
 
 /** Writes down that this player has chosen. What they chose stays with them until they show it. */
@@ -381,13 +385,12 @@ export function show(m: Match, who: number, card: Card, target: Card, now: numbe
 /** True while the draft is waiting for randomness. */
 export const needsCards = (m: Match) => m.phase === Phase.Draft && !m.offer.length
 
-/** Delivers the round's randomness: each player's next two cards, and the three both pick from. */
+/** Delivers the round's randomness: the order of each player's Buy and Sell, and the three cards both pick from. Debt takes Buy's place. */
 export function deal(m: Match, seed: Uint8Array, now: number): boolean {
   if (!needsCards(m)) return false
   m.seed = seed
   m.players.forEach((p, who) => {
-    const bag = [...BASICS], draw = (slot: number) => bag.splice(roll(m, who * 3 + slot) % bag.length, 1)[0]
-    p.basics = [draw(0), p.owed ? Card.Debt : draw(1)]
+    p.basics = p.owed ? [Card.Sell, Card.Debt] : roll(m, who * 3) % 2 ? [Card.Buy, Card.Sell] : [Card.Sell, Card.Buy]
     if (p.owed) { p.bill = p.owed; p.owed = 0 }
   })
   const pool = [...POOL], special = (slot: number) => pool.splice(roll(m, slot) % pool.length, 1)[0]

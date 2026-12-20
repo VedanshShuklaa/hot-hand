@@ -49,7 +49,7 @@ describe('practice table', () => {
     expect(t.lock(Card.Buy)).toBe(true)
     expect(t.mine).toEqual({ card: Card.Buy, target: Card.None })
     expect(t.match.players[0].sol).toBe(0)
-    expect(t.lock(Card.Hold)).toBe(false)
+    expect(t.lock(Card.Stay)).toBe(false)
     run(t, m => m.turn === 1)
     expect(t.match.players[0].sol).toBe(RULES.size)
     expect(t.mine).toBeNull()
@@ -151,7 +151,7 @@ describe('break-even', () => {
     expect(needed).toBeCloseTo((100 / 92.5 - 1) / 2, 3)
   })
   test('starts again after a burn-out', () => {
-    const { m, cost, act, at } = round([Card.Devil, Card.Hold])
+    const { m, cost, act, at } = round([Card.Devil, Card.Shield])
     act(Card.Devil, 1_000_000)
     at(998_000) // down 60%, which 2x leverage can't survive
     expect(m.players[0].sol).toBe(0)
@@ -183,7 +183,7 @@ describe('words on screen', () => {
     expect(say(started(), 8)).toBe('Think BTC goes up? Lock Buy.')
   })
   test('the last seconds name the card you are about to lose', () => {
-    expect(say(started(1), 2.5)).toBe('Lock a card or lose Buy.')
+    expect(say(started(1), 2.5)).toBe('Play a card or lose Sell.')
   })
   test('a locked card says what happens next, and names your card, which lies face down', () => {
     const m = started(1)
@@ -194,7 +194,7 @@ describe('words on screen', () => {
     expect(hint(m, 0, 5, BTC, Card.Sell)).toBe('Sell is down. Both turn over at the bell.')
   })
   test('your card counts as down from the moment you press it', () => {
-    expect(hint(started(1), 0, 5, BTC, Card.Hold)).toBe('Hold is down. Your rival is still choosing.')
+    expect(hint(started(1), 0, 5, BTC, Card.Stay)).toBe('Stay is down. Your rival is still choosing.')
   })
   test('after the third bell there is only the ride', () => {
     const m = started(3)
@@ -205,12 +205,12 @@ describe('words on screen', () => {
   })
   test('holding the coin with no way to sell is pointed out', () => {
     const m = started(1)
-    Object.assign(m.players[0], { sol: 500_000, hand: [Card.Hold] })
+    Object.assign(m.players[0], { sol: 500_000, hand: [Card.Short] })
     expect(say(m, 8)).toMatch(/no Sell card/)
   })
   test('a shield says what it is doing', () => {
     const m = started(1)
-    Object.assign(m.players[0], { sol: 500_000, hand: [Card.Hold], shield: true })
+    Object.assign(m.players[0], { sol: 500_000, hand: [Card.Short], shield: true })
     expect(say(m, 8)).toBe("Shield up. Your BTC can't drop until the bell.")
   })
   test('a draft asks for a pick, then waits for the rival', () => {

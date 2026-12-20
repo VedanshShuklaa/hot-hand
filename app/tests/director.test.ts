@@ -25,7 +25,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(
 /** Which cards should lie in your hand: what you hold, without the one you locked. */
 const held = ({ match: m, mine }: Table) => {
   const cards = [...m.players[0].hand]
-  if (mine) cards.splice(cards.indexOf(mine.card), 1)
+  if (mine && cards.includes(mine.card)) cards.splice(cards.indexOf(mine.card), 1)
   return cards.map(card => NAMES[card])
 }
 /** A practice match on screen. The rival only does what the test says. */
@@ -55,7 +55,7 @@ describe('cards you have locked', () => {
     expect(s.table.mine).toEqual(just(Card.Buy))
     await s.pass(0.7)
     const view = s.down(0)!, { chart } = s.stage.l
-    expect(s.hand()).toEqual(['Sell', 'Hold'])
+    expect(s.hand()).toEqual(['Sell', 'Short'])
     expect(view.flip.x).toBeGreaterThan(0.95)
     expect(view.x.x).toBeCloseTo(s.director['chart'].x(1 / 4), 0)
     expect(view.y.x).toBeGreaterThan(chart.y + chart.h / 2)
@@ -67,14 +67,14 @@ describe('cards you have locked', () => {
     await s.pass(0.5)
     const view = s.down(1)!
     expect([view.card, view.y.x < s.stage.l.chart.y + s.stage.l.chart.h / 2]).toEqual([Card.None, true])
-    expect(s.cards(1)).toEqual(['Buy', 'Sell', 'Hold'])
+    expect(s.cards(1)).toEqual(['Sell', 'Buy', 'Short'])
     await s.until(() => s.m.players[1].shown === Card.Buy)
     await s.pass(0.5)
     expect(s.m.turn).toBe(0)
     expect([s.down(1), view.card]).toEqual([view, Card.None])
     await s.turn(1)
     expect(s.down(1)).toBeNull()
-    expect(s.cards(1)).toEqual(['Sell', 'Hold'])
+    expect(s.cards(1)).toEqual(['Sell', 'Short'])
   })
   test('at the bell both turn over together and hit the line as one', async () => {
     const landed: number[] = []
@@ -97,14 +97,14 @@ describe('cards you have locked', () => {
   test('a card the rollup turned down comes back to your hand', async () => {
     const s = start()
     await s.turn(0)
-    s.table.lock(Card.Hold)
+    s.table.lock(Card.Buy)
     await s.pass(0.4)
-    expect(s.hand()).toEqual(['Buy', 'Sell'])
+    expect(s.hand()).toEqual(['Sell', 'Short'])
     s.table['chosen'][0] = null
     s.m.players[0].locked = false
     await s.pass(0.4)
     expect(s.down(0)).toBeNull()
-    expect(s.hand()).toEqual(['Buy', 'Sell', 'Hold'])
+    expect(s.hand()).toEqual(['Sell', 'Buy', 'Short'])
   })
   test('they stay where they are when the screen turns', async () => {
     const s = start({ rival: [just(Card.Buy)], rules: { ...quick, turnSecs: 8 } })
@@ -115,7 +115,7 @@ describe('cards you have locked', () => {
     s.size(390, 780)
     await s.pass(0.1)
     expect([s.down(0)!.card, s.down(1)!.card]).toEqual([Card.Buy, Card.None])
-    expect(s.hand()).toEqual(['Sell', 'Hold'])
+    expect(s.hand()).toEqual(['Sell', 'Short'])
   })
 })
 
@@ -124,7 +124,7 @@ describe('your hand', () => {
     const s = start()
     await s.turn(1)
     await s.pass(0.2)
-    expect(s.hand()).toEqual(['Sell', 'Hold'])
+    expect(s.hand()).toEqual(['Buy', 'Short'])
     await s.pass(2)
     const [first, second] = s.director['hands'][0], { hand } = s.stage.l
     expect([first.x.x, second.x.x].map(Math.round)).toEqual([hand[0][0], hand[1][0]].map(Math.round))
@@ -136,38 +136,52 @@ describe('your hand', () => {
     await s.turn(0)
     await s.pass(1)
     expect(s.director['hands'][0][0].burn).toBeGreaterThan(0.03)
-    s.table.lock(Card.Hold)
+    s.table.lock(Card.Buy)
     await s.pass(1.5)
     expect(s.director['hands'][0][0].burn).toBe(0)
   })
+  test('the Stay button locks Stay, and the card on the left keeps burning', async () => {
+    const s = start({ rules: { ...quick, turnSecs: 8 } })
+    await s.turn(0)
+    await s.pass(1)
+    s.pressable().find(e => e.textContent === 'Stay')!.press()
+    expect(s.table.mine).toEqual(just(Card.Stay))
+    await s.pass(1.5)
+    expect(s.hand()).toEqual(['Sell', 'Buy', 'Short'])
+    expect(s.director['hands'][0][0].burn).toBeGreaterThan(0.03)
+    expect(s.pressable().some(e => e.textContent === 'Stay')).toBe(false)
+    await s.turn(1)
+    await s.pass(2)
+    expect(s.hand()).toEqual(['Buy', 'Short'])
+  })
   test('a stolen card changes hands', async () => {
     const s = start({ rules: { ...quick, turnSecs: 5 }, rival: [{ card: Card.Steal, target: Card.Sell }] })
-    s.m.players[1].hand = [Card.Buy, Card.Steal, Card.Hold]
+    s.m.players[1].hand = [Card.Buy, Card.Steal, Card.Shield]
     await s.turn(0)
     s.table.lock(Card.Buy)
     await s.turn(1)
     await s.pass(0.1)
-    expect(s.cards(0)).toEqual(['Hold'])
+    expect(s.cards(0)).toEqual(['Short'])
     await s.pass(2)
-    expect([s.cards(0), s.cards(1)]).toEqual([['Hold'], ['Buy', 'Hold', 'Sell']])
+    expect([s.cards(0), s.cards(1)]).toEqual([['Short'], ['Buy', 'Shield', 'Sell']])
     expect(s.cards(1)).toEqual(s.m.players[1].hand.map(c => NAMES[c]))
   })
   test('a thief who comes too late gets nothing', async () => {
     const s = start({ rules: { ...quick, turnSecs: 5 }, rival: [{ card: Card.Steal, target: Card.Buy }] })
-    s.m.players[1].hand = [Card.Buy, Card.Steal, Card.Hold]
+    s.m.players[1].hand = [Card.Buy, Card.Steal, Card.Shield]
     await s.turn(0)
     s.table.lock(Card.Buy)
     await s.turn(1)
     await s.pass(2.5)
-    expect([s.cards(0), s.cards(1)]).toEqual([['Sell', 'Hold'], ['Buy', 'Hold']])
+    expect([s.cards(0), s.cards(1)]).toEqual([['Sell', 'Short'], ['Buy', 'Shield']])
   })
 })
 
 describe('the line', () => {
   test('gets to the bell exactly when it rings, without a jump, even when the bell rings early', async () => {
-    const s = start({ rules: RULES, rival: [just(Card.Hold)] }), seen: number[] = []
+    const s = start({ rules: RULES, rival: [just(Card.Stay)] }), seen: number[] = []
     await s.turn(0)
-    s.table.lock(Card.Hold)
+    s.table.lock(Card.Stay)
     for (let i = 0; i < 1000 && s.m.turn < 1; i++) { await s.frame(); seen.push(s.director['at']) }
     const steps = seen.slice(1).map((at, i) => at - seen[i]), [before, after] = seen.slice(-2)
     expect(seen.length).toBeLessThan(60 * 4)

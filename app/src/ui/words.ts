@@ -5,7 +5,7 @@ import { Card, DOLLAR, End, Phase, RULES, canPlay, shortValue, solValue, type Ma
 export const dollars = (amount: number) => `${amount < 0 ? '−' : ''}$${Math.abs(Math.round(amount / DOLLAR))}`
 
 export const NAMES: Record<Card, string> = {
-  [Card.None]: '', [Card.Buy]: 'Buy', [Card.Sell]: 'Sell', [Card.Hold]: 'Hold', [Card.AllIn]: 'All in', [Card.CashOut]: 'Cash out',
+  [Card.None]: '', [Card.Buy]: 'Buy', [Card.Sell]: 'Sell', [Card.Stay]: 'Stay', [Card.AllIn]: 'All in', [Card.CashOut]: 'Cash out',
   [Card.Short]: 'Short', [Card.Steal]: 'Steal', [Card.Shield]: 'Shield', [Card.Devil]: 'Devil', [Card.Debt]: 'Debt',
 }
 
@@ -16,7 +16,7 @@ export const EFFECTS: Record<Card, string> = {
   [Card.None]: '',
   [Card.Buy]: 'Put $50 in',
   [Card.Sell]: 'Take $50 out',
-  [Card.Hold]: 'Wait, and lose nothing',
+  [Card.Stay]: 'Play nothing. Your card on fire burns',
   [Card.AllIn]: 'Put all your cash in',
   [Card.CashOut]: 'Take everything out',
   [Card.Short]: 'Bet $50 that it falls',
@@ -50,9 +50,9 @@ export function hint(m: Match, me: number, left: number, { symbol }: Coin, mine?
   if (p.locked || mine) return `${mine ? `${NAMES[mine]} is down.` : 'Your card is down.'} ${rival.locked || left <= 0 ? 'Both turn over at the bell.' : 'Your rival is still choosing.'}`
   if (m.turn < m.rules.turns) {
     if (burning === Card.Debt) return `Debt burns at the bell and costs you ${dollars(p.bill)}.`
-    if (left <= 3 && burning) return `Lock a card or lose ${NAMES[burning]}.`
+    if (left <= 3 && burning) return `Play a card or lose ${NAMES[burning]}.`
     if (!m.round && !m.turn) return `Think ${symbol} goes up? Lock Buy.`
-    if (!p.hand.some(c => canPlay(m, me, c))) return burning ? `You can't play anything now. ${NAMES[burning]} will burn.` : 'No cards left. Wait for the next round.'
+    if (!p.hand.some(c => canPlay(m, me, c))) return burning ? `Nothing to play now. Stay, and ${NAMES[burning]} burns.` : 'No cards left. Stay until the next round.'
   }
   if (inCoin && p.shield) return `Shield up. Your ${symbol} can't drop until the bell.`
   if (inCoin && p.lev > 1) return `Your ${symbol} moves twice as far until the bell.`
@@ -61,7 +61,7 @@ export function hint(m: Match, me: number, left: number, { symbol }: Coin, mine?
     return p.short ? 'No more cards this round. You win money while the line falls.' : "You're in cash, so nothing can happen to you before the next bell."
   }
   if (inCoin && !canSell) return `You're in ${symbol} with no Sell card. You're riding this.`
-  return `${NAMES[burning]} burns at the bell unless you lock a card.`
+  return `${NAMES[burning]} burns at the bell unless you play a card.`
 }
 
 // --- Bets --------------------------------------------------------------------

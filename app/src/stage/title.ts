@@ -37,7 +37,7 @@ export class TitleScreen {
 
     const k = wide ? s : 0.56 * s, w = 150 * k, h = w * 1.38
     this.home = wide ? [l.w * 0.845, l.h - 34 * s] : [l.w * 0.79, l.h - 176 * s]
-    this.cards = [Card.Buy, Card.Sell, Card.Hold].map((card, i) => {
+    this.cards = [Card.Buy, Card.Sell, Card.Short].map((card, i) => {
       const view = new CardView(art, card, w, h)
       view.place((i - 1) * 46 * k, -172 * k + Math.abs(i - 1) * 12 * k, (i - 1) * 0.1)
       view.lift.set(0.4)

@@ -9,12 +9,12 @@ const noise = (n: number) => () => { n = (n * 16807) % 2147483647; return n / 21
 describe('the practice rival', () => {
   test('sells when it is ahead and you are sitting in cash', () => {
     const m = turn()
-    Object.assign(m.players[1], { cash: 50 * DOLLAR, sol: 80 * DOLLAR, hand: [Card.Buy, Card.CashOut, Card.Hold] })
+    Object.assign(m.players[1], { cash: 50 * DOLLAR, sol: 80 * DOLLAR, hand: [Card.Buy, Card.CashOut, Card.Short] })
     expect(chooseCard(m, 1, noise(3))?.card).toBe(Card.CashOut)
   })
   test('buys when it is behind and you are sitting in cash', () => {
     const m = turn()
-    Object.assign(m.players[1], { cash: 70 * DOLLAR, hand: [Card.Sell, Card.AllIn, Card.Hold] })
+    Object.assign(m.players[1], { cash: 70 * DOLLAR, hand: [Card.Sell, Card.AllIn, Card.Short] })
     expect(chooseCard(m, 1, noise(3))?.card).toBe(Card.AllIn)
   })
   test('turns to the devil when it is far behind', () => {
@@ -26,11 +26,11 @@ describe('the practice rival', () => {
   })
   test('does not count on leverage that ends at the bell', () => {
     const m = turn()
-    Object.assign(m.players[1], { cash: 0, sol: 90 * DOLLAR, lev: 2, hand: [Card.Sell, Card.Hold] })
+    Object.assign(m.players[1], { cash: 0, sol: 90 * DOLLAR, lev: 2, hand: [Card.Sell, Card.Short] })
     Object.assign(m.players[0], { cash: 0, sol: 100 * DOLLAR })
     // A little behind and fully in already: half the time it wants out, and never thinks it has twice as much in.
     const cards = new Set(Array.from({ length: 40 }, (_, i) => chooseCard(m, 1, noise((i + 1) * 50_000_000))?.card))
-    expect(cards).toEqual(new Set([Card.Hold, Card.Sell]))
+    expect(cards).toEqual(new Set([Card.Stay, Card.Sell]))
   })
   test('only ever makes legal plays, through a hundred whole matches', () => {
     const rnd = noise(7)

@@ -12,7 +12,7 @@ const CARDS: [Card; 11] = [
     Card::None,
     Card::Buy,
     Card::Sell,
-    Card::Hold,
+    Card::Stay,
     Card::AllIn,
     Card::CashOut,
     Card::Short,

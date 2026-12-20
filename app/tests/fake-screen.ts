@@ -23,7 +23,7 @@ export function openScreen(w = 1280, h = 720) {
       if (!happens()) throw new Error(`Still waiting after ${most} seconds`)
     },
     /** Everything on the table you could press right now. */
-    pressable: () => hits().filter(e => !e.hidden),
+    pressable: () => [...hits(), hud.stay as unknown as FakeElement].filter(e => !e.hidden),
     /** The cards in your hand from left to right, by name, as a screen reader would read them out. */
     hand: () => hits().slice(6).filter(e => !e.hidden).map(e => e.getAttribute('aria-label').split('.')[0]),
   }

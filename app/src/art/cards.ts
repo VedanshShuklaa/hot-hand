@@ -8,7 +8,7 @@ const INKS: Record<Card, { top: string; deep: string }> = {
   [Card.None]: { top: C.teal, deep: C.tealDeep },
   [Card.Buy]: { top: C.green, deep: C.greenDeep },
   [Card.Sell]: { top: C.red, deep: C.redDeep },
-  [Card.Hold]: { top: C.mustard, deep: C.mustardDeep },
+  [Card.Stay]: { top: C.mustard, deep: C.mustardDeep },
   [Card.AllIn]: { top: C.green, deep: C.greenDeep },
   [Card.CashOut]: { top: C.red, deep: C.redDeep },
   [Card.Short]: { top: C.blue, deep: C.blueDeep },
@@ -40,7 +40,7 @@ const PICTURES: Partial<Record<Card, (g: G) => void>> = {
     for (const [x, y, t] of [[92, 34, 0.5], [146, 62, 0.2], [66, 88, 0.65]] as const) coin(g, x, y, 24, t, 6)
     at(g, 214, 158, 1.02, -0.06, () => drawHand(g, POSES.cup, glove, { cuff: false }))
   },
-  [Card.Hold]: g => at(g, 150, 200, 1.24, 0, () => drawHand(g, POSES.fist, glove)),
+  [Card.Stay]: g => at(g, 150, 200, 1.24, 0, () => drawHand(g, POSES.fist, glove)),
   [Card.AllIn]: g => {
     for (const [x, y, t] of [[118, 128, 0], [182, 128, 0.2], [150, 108, 0], [104, 92, 0.3], [196, 90, 0.1], [150, 66, 0.15], [130, 154, 0], [172, 154, 0.1]] as const) coin(g, x, y, 25, t, 6)
     at(g, 262, 166, 0.78, 0.12, () => drawHand(g, POSES.cup, glove, { cuff: false }))
@@ -105,7 +105,7 @@ export function drawMark(g: G, card: Card, x: number, y: number, s: number, colo
     case Card.Sell: return arrow(-1)
     case Card.AllIn: return arrow(1, 1)
     case Card.CashOut: return arrow(-1, 1)
-    case Card.Hold: return [-0.72, 0.18].forEach(a => shape([[a, -0.9], [a + 0.54, -0.9], [a + 0.54, 0.9], [a, 0.9]]))
+    case Card.Stay: return [-0.72, 0.18].forEach(a => shape([[a, -0.9], [a + 0.54, -0.9], [a + 0.54, 0.9], [a, 0.9]]))
     case Card.Short: return shape([[-1, -0.95], [-0.42, -0.95], [0.02, -0.2], [0.3, -0.5], [0.62, 0.08], [0.95, -0.16], [0.95, 0.95], [-0.1, 0.72], [0.22, 0.42], [0.02, 0.1], [-0.24, 0.36]])
     case Card.Steal: return shape([[-0.95, -0.9], [-0.4, -0.9], [-0.4, 0.1], [-0.2, 0.4], [0.2, 0.4], [0.4, 0.1], [0.4, -0.9], [0.95, -0.9], [0.95, 0.2], [0.5, 0.95], [-0.5, 0.95], [-0.95, 0.2]])
     case Card.Shield: return shape([[0, -1], [0.85, -0.66], [0.8, 0.2], [0, 1], [-0.8, 0.2], [-0.85, -0.66]])

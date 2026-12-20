@@ -20,6 +20,8 @@ export interface Layout {
   table: number
   devil: { x: number; y: number; scale: number }
   title: Box; rivalMoney: Box; myMoney: Box; hint: Box
+  /** The Stay button, beside the help line. */
+  stay: Box
 }
 
 const CARD = 1.38, MINI = 1.3
@@ -53,7 +55,8 @@ function wide(w: number, h: number): Layout {
     title: { x: w - edge - 250 * s, y: 10 * s, w: 250 * s, h: 92 * s },
     rivalMoney: { x: edge, y: 10 * s, w: 250 * s, h: 92 * s },
     myMoney: { x: edge, y: h - 152 * s, w: 290 * s, h: 140 * s },
-    hint: { x: side, y: h - 152 * s, w: w - side - edge, h: 140 * s },
+    hint: { x: side, y: h - 152 * s, w: w - side - edge, h: 84 * s },
+    stay: { x: side, y: h - 62 * s, w: 132 * s, h: 48 * s },
   }
 }
 
@@ -62,12 +65,12 @@ function tall(w: number, h: number): Layout {
   const cw = Math.min(118 * s, (w - edge * 2 - 16 * s) / 3), card = { w: cw, h: cw * CARD }, mini = { w: 56 * s, h: 56 * MINI * s }
   // Your help line and money lie on the table above your cards, so the devil never shows behind the words.
   const myMoney = { x: edge, y: h - card.h - 62 * s, w: w - edge * 2, h: 42 * s }
-  const hint = { x: edge, y: myMoney.y - 38 * s, w: w - edge * 2, h: 36 * s }
+  const hint = { x: edge, y: myMoney.y - 38 * s, w: w - edge * 2 - 96 * s, h: 36 * s }, stay = { x: w - edge - 88 * s, y: hint.y, w: 88 * s, h: 36 * s }
   const table = hint.y - 7 * s, timer = { x0: edge + 26 * s, x1: w - edge, y: table - 10 * s }
   const chart = { x: 8 * s, y: 132 * s, w: w - 16 * s, h: timer.y - 16 * s - 132 * s }
   const devil = { x: cx, y: table - 8 * s, scale: Math.min(0.8 * s, (table - 136 * s) / HORNS) }
   return {
-    w, h, wide: false, s, chart, card, mini, table, timer, hint, myMoney,
+    w, h, wide: false, s, chart, card, mini, table, timer, hint, stay, myMoney,
     down: { w: 62 * s, h: 62 * CARD * s },
     hand: row(cx, h - card.h / 2 - 8 * s, card.w, 8 * s),
     rival: row(w - edge - mini.w * 1.5 - 6 * s, 50 * s + mini.h / 2, mini.w, 6 * s),

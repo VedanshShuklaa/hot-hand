@@ -45,7 +45,7 @@ function record(wild: number, first: number, stuck: number) {
     } else if (dice < (p.locked ? 0.1 : 0.35)) step(['lock', now, who], () => lock(m, who, now))
     else if (dice < 0.75) {
       // Mostly cards that are allowed, and some that aren't.
-      const legal = m.phase === Phase.Draft ? m.offer : p.hand.filter(c => canPlay(m, who, c)), card = rnd() < 0.85 && legal.length ? oneOf(legal) : below(11) as Card
+      const legal = m.phase === Phase.Draft ? m.offer : [...p.hand, Card.Stay].filter(c => canPlay(m, who, c)), card = rnd() < 0.85 && legal.length ? oneOf(legal) : below(11) as Card
       const target = card === Card.Steal || rnd() < 0.1 ? oneOf([...m.players[1 - who].hand, Card.None]) : Card.None
       step(['show', now, who, card, target], () => show(m, who, card, target, now))
     } else {
