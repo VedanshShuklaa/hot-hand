@@ -1,0 +1,29 @@
+{
+  "name": "hot-hand",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "local": "vite --mode localnet",
+    "build": "tsc --noEmit && vite build",
+    "page": "tsc --noEmit && vite build --mode page",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "balance": "bun sim/balance.ts",
+    "record": "bun sim/record.ts",
+    "duel:local": "bun --env-file=.env.localnet sim/duel.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/shrikhand": "^5.3.1",
+    "@solana/web3.js": "^3.2.1",
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,26 @@
+# Runs the built program on MagicSVM: Solana, a rollup, randomness and cranks in one process.
+# Build the program first, with the keys of a local rollup:
+# cargo build-sbf --manifest-path programs/hot-hand/Cargo.toml --features local --sbf-out-dir target/local
+[package]
+name = "rollup-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+anchor-lang = "=1.0.2"
+ephemeral-rollups-sdk = { version = "=0.18.2", features = ["anchor", "crank", "vrf"] }
+hot-hand = { path = "../programs/hot-hand", features = ["no-entrypoint", "local"] }
+hydra-api = "0.2"
+magicsvm = "0.3.1"
+solana-account = "4.3.1"
+solana-address = "~2.6.1"
+solana-clock = "3"
+solana-instruction = { version = "~3.4.0", features = ["bincode"] }
+solana-keypair = "3.1.2"
+solana-message = "4.2.4"
+solana-signer = "3.0.1"
+solana-transaction = { version = "4.1.5", features = ["verify"] }
+solana-transaction-error = "3"

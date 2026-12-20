@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["programs/hot-hand"]
+# Runs the built program on an in-process Solana and rollup, which needs its own set of versions.
+exclude = ["rollup-tests"]
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

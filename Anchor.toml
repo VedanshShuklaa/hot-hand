@@ -1,0 +1,24 @@
+[toolchain]
+anchor_version = "1.0.2"
+package_manager = "pnpm"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+hot_hand = "HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U"
+
+[programs.localnet]
+hot_hand = "HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test -p hot-hand && cargo test --manifest-path rollup-tests/Cargo.toml"
+
+[hooks]
+# The browser builds its calls from this file, so it has to follow every change to the program.
+post-build = "cp target/idl/hot_hand.json app/src/chain/"

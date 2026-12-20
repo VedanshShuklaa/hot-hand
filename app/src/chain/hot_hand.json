@@ -1,0 +1,1597 @@
+{
+  "address": "HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U",
+  "metadata": {
+    "name": "hot_hand",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "A two-player card duel with a bet on a live coin price"
+  },
+  "instructions": [
+    {
+      "name": "accept",
+      "docs": [
+        "Accepts a duel with the same bet, and moves a new table for it to the rollup. The coin and",
+        "the bet are what the player saw, in case the duel isn't what it was any more."
+      ],
+      "discriminator": [
+        65,
+        150,
+        70,
+        216,
+        133,
+        6,
+        107,
+        4
+      ],
+      "accounts": [
+        {
+          "name": "rival",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "invite",
+          "docs": [
+            "The key from the link. When anyone may accept, this can be the player's own wallet."
+          ],
+          "signer": true
+        },
+        {
+          "name": "duel",
+          "writable": true
+        },
+        {
+          "name": "buffer_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                250,
+                176,
+                69,
+                101,
+                48,
+                6,
+                195,
+                188,
+                16,
+                231,
+                228,
+                157,
+                131,
+                207,
+                112,
+                237,
+                179,
+                111,
+                153,
+                47,
+                33,
+                193,
+                182,
+                186,
+                212,
+                122,
+                92,
+                65,
+                94,
+                119,
+                242,
+                119
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "table"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "duel"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "owner_program",
+          "address": "HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        }
+      ],
+      "args": [
+        {
+          "name": "coin",
+          "type": "u8"
+        },
+        {
+          "name": "stake",
+          "type": "u64"
+        },
+        {
+          "name": "key",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "cancel",
+      "docs": [
+        "Takes back a duel that nobody has accepted, with the bet."
+      ],
+      "discriminator": [
+        232,
+        219,
+        223,
+        41,
+        219,
+        236,
+        220,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "duel",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create",
+      "docs": [
+        "Offers a duel and puts down the first bet. `key` is the key the player's browser plays with.",
+        "`invite` is the key in the link for a friend, or zero when anyone may accept."
+      ],
+      "discriminator": [
+        24,
+        30,
+        200,
+        40,
+        5,
+        28,
+        7,
+        119
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "duel",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  117,
+                  101,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "coin",
+          "type": "u8"
+        },
+        {
+          "name": "stake",
+          "type": "u64"
+        },
+        {
+          "name": "key",
+          "type": "pubkey"
+        },
+        {
+          "name": "invite",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "deal",
+      "docs": [
+        "The randomness arrives. An answer to anything but the present question changes nothing."
+      ],
+      "discriminator": [
+        128,
+        0,
+        138,
+        208,
+        72,
+        249,
+        203,
+        239
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "docs": [
+            "Scoped VRF identity PDA, bound to this program. Its presence as a signer proves",
+            "the callback was issued by the VRF program for this program."
+          ],
+          "signer": true,
+          "address": "DhdeRW3YTbmbsYNoE5wDjuowK5sFww4nV3rCix1pxoX1"
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "what",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "finish",
+      "docs": [
+        "Sends a finished match back to Solana and has it paid out there. Does nothing while the",
+        "match is going on. Anyone may call it."
+      ],
+      "discriminator": [
+        67,
+        74,
+        170,
+        132,
+        125,
+        233,
+        182,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "crank",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "address": "MagicVau1t999999999999999999999999999999999"
+        },
+        {
+          "name": "magic_fee_vault",
+          "writable": true,
+          "address": "5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ"
+        },
+        {
+          "name": "hydra",
+          "address": "eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf"
+        },
+        {
+          "name": "program",
+          "address": "HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U"
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "magic_context",
+          "writable": true,
+          "address": "MagicContext1111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "lock",
+      "docs": [
+        "Locks a card for the next bell by its fingerprint. `step` says which bell is meant, so that",
+        "a call that arrives late can't land in the next turn."
+      ],
+      "discriminator": [
+        21,
+        19,
+        208,
+        43,
+        237,
+        62,
+        255,
+        87
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "step",
+          "type": "u8"
+        },
+        {
+          "name": "hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "process_undelegation",
+      "discriminator": [
+        196,
+        28,
+        41,
+        206,
+        48,
+        37,
+        51,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "base_account",
+          "writable": true
+        },
+        {
+          "name": "buffer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  101,
+                  45,
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "base_account"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                181,
+                183,
+                0,
+                225,
+                242,
+                87,
+                58,
+                192,
+                204,
+                6,
+                34,
+                1,
+                52,
+                74,
+                207,
+                151,
+                184,
+                53,
+                6,
+                235,
+                140,
+                229,
+                25,
+                152,
+                204,
+                98,
+                126,
+                24,
+                147,
+                128,
+                167,
+                62
+              ]
+            }
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "account_seeds",
+          "type": {
+            "vec": "bytes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ready",
+      "docs": [
+        "Says a player is at the table. The match starts with the first tick after both are."
+      ],
+      "discriminator": [
+        21,
+        117,
+        60,
+        73,
+        96,
+        121,
+        209,
+        75
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "refund",
+      "docs": [
+        "Gives both bets back when a match has been gone for an hour and no result came back."
+      ],
+      "discriminator": [
+        2,
+        96,
+        183,
+        251,
+        63,
+        208,
+        46,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "duel",
+          "writable": true
+        },
+        {
+          "name": "table",
+          "docs": [
+            "holds what the rollup last sent back."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "duel"
+              }
+            ]
+          }
+        },
+        {
+          "name": "creator",
+          "writable": true
+        },
+        {
+          "name": "rival",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "roll",
+      "docs": [
+        "Asks for randomness if the match is waiting for some: the cards of the next round, or the",
+        "coin. Anyone may call it."
+      ],
+      "discriminator": [
+        143,
+        143,
+        93,
+        91,
+        13,
+        254,
+        64,
+        93
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true,
+          "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "settle",
+      "docs": [
+        "Pays out a finished match. The rollup calls this when the table comes back, and anyone else",
+        "may: the result can only come from the match's own table."
+      ],
+      "discriminator": [
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "duel",
+          "writable": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "duel"
+              }
+            ]
+          }
+        },
+        {
+          "name": "creator",
+          "writable": true
+        },
+        {
+          "name": "rival",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "show",
+      "docs": [
+        "Shows a locked card, once the rival can't choose any more."
+      ],
+      "discriminator": [
+        234,
+        167,
+        140,
+        182,
+        56,
+        69,
+        61,
+        209
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "step",
+          "type": "u8"
+        },
+        {
+          "name": "card",
+          "type": {
+            "defined": {
+              "name": "Card"
+            }
+          }
+        },
+        {
+          "name": "target",
+          "type": {
+            "defined": {
+              "name": "Card"
+            }
+          }
+        },
+        {
+          "name": "salt",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "tick",
+      "docs": [
+        "Brings the match up to date. Anyone may call it; it only does what is due."
+      ],
+      "discriminator": [
+        92,
+        79,
+        44,
+        8,
+        101,
+        80,
+        63,
+        15
+      ],
+      "accounts": [
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "feed",
+          "docs": [
+            "when read. Before the coin is drawn its price isn't used."
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "wind",
+      "docs": [
+        "Schedules ticks, so that the match goes on, ends and pays out even if both browsers are",
+        "closed. Anyone may call it, once a match, as soon as the coin is known."
+      ],
+      "discriminator": [
+        129,
+        121,
+        212,
+        56,
+        163,
+        187,
+        19,
+        224
+      ],
+      "accounts": [
+        {
+          "name": "table",
+          "writable": true
+        },
+        {
+          "name": "crank",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "address": "MagicVau1t999999999999999999999999999999999"
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "hydra",
+          "address": "eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Duel",
+      "discriminator": [
+        126,
+        229,
+        210,
+        60,
+        177,
+        135,
+        124,
+        224
+      ]
+    },
+    {
+      "name": "Table",
+      "discriminator": [
+        34,
+        100,
+        138,
+        97,
+        236,
+        129,
+        230,
+        112
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Stake",
+      "msg": "That bet is too small or too big"
+    },
+    {
+      "code": 6001,
+      "name": "Coin",
+      "msg": "That coin isn't on the list"
+    },
+    {
+      "code": 6002,
+      "name": "Taken",
+      "msg": "Someone has accepted this duel already"
+    },
+    {
+      "code": 6003,
+      "name": "Changed",
+      "msg": "This duel isn't the one you looked at"
+    },
+    {
+      "code": 6004,
+      "name": "NotInvited",
+      "msg": "This duel is for a friend who has the link"
+    },
+    {
+      "code": 6005,
+      "name": "NoSeat",
+      "msg": "You have no seat at this table"
+    },
+    {
+      "code": 6006,
+      "name": "NotNow",
+      "msg": "That isn't allowed right now"
+    },
+    {
+      "code": 6007,
+      "name": "WrongTurn",
+      "msg": "That was meant for another turn"
+    },
+    {
+      "code": 6008,
+      "name": "NotThatCard",
+      "msg": "That isn't the card you locked"
+    },
+    {
+      "code": 6009,
+      "name": "WrongCoin",
+      "msg": "That is the price of another coin"
+    },
+    {
+      "code": 6010,
+      "name": "NotOver",
+      "msg": "The match isn't over"
+    },
+    {
+      "code": 6011,
+      "name": "Over",
+      "msg": "The match is over, so it has to be paid out"
+    }
+  ],
+  "types": [
+    {
+      "name": "Card",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "None"
+          },
+          {
+            "name": "Buy"
+          },
+          {
+            "name": "Sell"
+          },
+          {
+            "name": "Hold"
+          },
+          {
+            "name": "AllIn"
+          },
+          {
+            "name": "CashOut"
+          },
+          {
+            "name": "Short"
+          },
+          {
+            "name": "Steal"
+          },
+          {
+            "name": "Shield"
+          },
+          {
+            "name": "Devil"
+          },
+          {
+            "name": "Debt"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Duel",
+      "docs": [
+        "An agreement between two wallets, and their money. It never leaves Solana."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "stage",
+            "type": {
+              "defined": {
+                "name": "Stage"
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "coin",
+            "docs": [
+              "Its place in `oracle::FEEDS`, or `RANDOM_COIN`."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "stake",
+            "docs": [
+              "What each player bets, in lamports."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "players",
+            "docs": [
+              "The wallets of the one who offered the duel and the one who accepted it."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                2
+              ]
+            }
+          },
+          {
+            "name": "key",
+            "docs": [
+              "The key the first player's browser plays with."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "invite",
+            "docs": [
+              "Whoever accepts has to sign with this key too. Zero lets anyone in."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "accepted",
+            "docs": [
+              "When it was accepted."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "End",
+      "docs": [
+        "How a match ended. Void: it never got going or prices stopped coming, so nobody wins."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "None"
+          },
+          {
+            "name": "Points"
+          },
+          {
+            "name": "Knockout"
+          },
+          {
+            "name": "Void"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ev",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "None"
+          },
+          {
+            "name": "Round"
+          },
+          {
+            "name": "Play"
+          },
+          {
+            "name": "Burn"
+          },
+          {
+            "name": "Bell"
+          },
+          {
+            "name": "RoundEnd"
+          },
+          {
+            "name": "Offer"
+          },
+          {
+            "name": "Pick"
+          },
+          {
+            "name": "BurnOut"
+          },
+          {
+            "name": "Over"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LogEntry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "Ev"
+              }
+            }
+          },
+          {
+            "name": "who",
+            "type": "u8"
+          },
+          {
+            "name": "card",
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "amount",
+            "type": "i64"
+          },
+          {
+            "name": "taken",
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "index",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Match",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "phase",
+            "type": {
+              "defined": {
+                "name": "Phase"
+              }
+            }
+          },
+          {
+            "name": "round",
+            "type": "u8"
+          },
+          {
+            "name": "turn",
+            "docs": [
+              "How many bells with cards have rung this round. After the last one only a ride is left."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "bell",
+            "docs": [
+              "What comes next happens at the first price published at or after this, in seconds."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "price",
+            "type": "i64"
+          },
+          {
+            "name": "anchor",
+            "docs": [
+              "Real price and index when the round began."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "base",
+            "type": "i64"
+          },
+          {
+            "name": "index",
+            "type": "i64"
+          },
+          {
+            "name": "players",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Player"
+                  }
+                },
+                2
+              ]
+            }
+          },
+          {
+            "name": "offer",
+            "docs": [
+              "The three cards both players pick one from."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "winner",
+            "type": "i8"
+          },
+          {
+            "name": "end",
+            "type": {
+              "defined": {
+                "name": "End"
+              }
+            }
+          },
+          {
+            "name": "seq",
+            "docs": [
+              "Number of events so far. Event n is at `log[n % LOG_SIZE]`."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "log",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "LogEntry"
+                  }
+                },
+                16
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Phase",
+      "docs": [
+        "Wait: the match hasn't begun. Deal: cards are landing. Turn: the coin is moving. Draft: pick a card. Over: it's done."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Wait"
+          },
+          {
+            "name": "Deal"
+          },
+          {
+            "name": "Turn"
+          },
+          {
+            "name": "Draft"
+          },
+          {
+            "name": "Over"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Player",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cash",
+            "type": "i64"
+          },
+          {
+            "name": "sol",
+            "docs": [
+              "Value of the coin held when the index was at `mark`."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "mark",
+            "type": "i64"
+          },
+          {
+            "name": "lev",
+            "type": "i64"
+          },
+          {
+            "name": "short",
+            "type": "i64"
+          },
+          {
+            "name": "short_mark",
+            "type": "i64"
+          },
+          {
+            "name": "shield",
+            "type": "bool"
+          },
+          {
+            "name": "hand",
+            "docs": [
+              "The first card is the one on fire. Cards are packed to the front and the rest is",
+              "`Card::None`, and the same goes for every list below."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "locked",
+            "docs": [
+              "Has chosen for the next bell."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "shown",
+            "docs": [
+              "What that was, once it has been shown, and the card it is aimed at."
+            ],
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "target",
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "owed",
+            "docs": [
+              "What the devil is owed and has not put on a Debt card yet."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bill",
+            "docs": [
+              "What the Debt card being dealt or held costs when it burns."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "basics",
+            "docs": [
+              "During the draft: two of the next three cards."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                2
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Stage",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "Playing"
+          },
+          {
+            "name": "Refunded"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Table",
+      "docs": [
+        "One match. It lives on the rollup from the moment the duel is accepted until it is over."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "duel",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "coin",
+            "docs": [
+              "Its place in `oracle::FEEDS`, or `RANDOM_COIN` until it has been drawn."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "wallets",
+            "type": {
+              "array": [
+                "pubkey",
+                2
+              ]
+            }
+          },
+          {
+            "name": "keys",
+            "docs": [
+              "The keys both browsers play with. They can play cards and nothing else."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                2
+              ]
+            }
+          },
+          {
+            "name": "ready",
+            "type": {
+              "array": [
+                "bool",
+                2
+              ]
+            }
+          },
+          {
+            "name": "locks",
+            "docs": [
+              "Fingerprints of the cards locked last."
+            ],
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                },
+                2
+              ]
+            }
+          },
+          {
+            "name": "since",
+            "docs": [
+              "When the first player turned up."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "asked",
+            "docs": [
+              "When randomness was last asked for."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "over",
+            "docs": [
+              "When the match was seen to be over."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "game",
+            "type": {
+              "defined": {
+                "name": "Match"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

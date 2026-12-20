@@ -1,0 +1,35 @@
+[package]
+name = "hot-hand"
+version = "0.1.0"
+description = "A two-player card duel with a bet on a live coin price"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "hot_hand"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+# For a rollup running on your own machine.
+local = []
+
+[dependencies]
+anchor-lang = "=1.0.2"
+ephemeral-rollups-sdk = { version = "=0.18.2", features = ["anchor", "crank", "vrf"] }
+# Types for the instruction a Hydra crank runs (same version the SDK uses).
+hydra-api = "0.2"
+solana-sha256-hasher = { version = "3.1", features = ["sha2"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
