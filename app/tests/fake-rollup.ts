@@ -1,10 +1,11 @@
 /** A rollup in memory. It does what programs/hot-hand does, at the far end of a slow line. */
 import { PublicKey, type Keypair } from '@solana/web3.js'
-import { fingerprint, type TableState } from '../src/chain/program'
+import type { Choice } from '../src/bot'
+import type { TableState } from '../src/chain/program'
 import { Refused } from '../src/chain/rpc'
 import type { Move, Rollup } from '../src/chain/rollup'
 import { COINS, RANDOM_COIN } from '../src/match/coins'
-import { Phase, advance, createMatch, deal, lock, needsCards, show, step, type Match } from '../src/rules'
+import { Card, Phase, advance, createMatch, deal, lock, needsCards, show, step, type Match } from '../src/rules'
 
 /** A match that hasn't begun, as the program first stores it. */
 export const waiting = (): Match => ({ ...createMatch(0, 1), phase: Phase.Wait, bell: 0, price: 0, anchor: 0 })
@@ -30,10 +31,12 @@ export class FakeRollup implements Rollup {
   private ears = new Set<(t: TableState) => void>()
   private random = 1
   private wound = false
+  /** Each player's private pick: what they locked last, for which bell and when. */
+  private picks: ({ step: number; choice: Choice; at: number } | null)[] = [null, null]
 
   constructor(keys: [Keypair, Keypair], coin = 0) {
     const names = keys.map(k => String(k.publicKey.toBase58())) as [string, string]
-    this.table = { duel: 'duel', coin, wallets: ['A', 'B'], keys: names, ready: [false, false], locks: ['', ''], since: 0, asked: 0, over: 0, match: waiting() }
+    this.table = { duel: 'duel', coin, wallets: ['A', 'B'], keys: names, ready: [false, false], since: 0, asked: 0, over: 0, match: waiting() }
   }
 
   /** The price of every coin, as the pages see it. */
@@ -45,6 +48,12 @@ export class FakeRollup implements Rollup {
     this.ears.add(heard)
     void (async () => { await this.line(); const t = copy(this.table); await this.line(); if (this.ears.has(heard)) heard(t) })()
     return () => void this.ears.delete(heard)
+  }
+  async pick(player: Keypair, _: PublicKey, who: number) {
+    await this.line()
+    const pick = this.table.keys[who] === player.publicKey.toBase58() ? this.picks[who] : null
+    await this.line()
+    return pick && { step: pick.step, choice: pick.choice }
   }
   async send(player: Keypair, _: PublicKey, move: Move) {
     const who = player.publicKey.toBase58()
@@ -65,17 +74,10 @@ export class FakeRollup implements Rollup {
         t.since ||= now
         break
       case 'lock':
-        if (step(m) !== move.step) return refuse('WrongTurn')
-        if (!lock(m, seat, now)) return refuse('NotNow')
-        t.locks[seat] = move.print
+        // Only the pick changes. The table hears of it with the next tick.
+        if (t.keys[move.who] !== who) return refuse('NotNow')
+        this.picks[move.who] = { step: move.step, choice: move.choice, at: now }
         break
-      case 'show': {
-        const print = await fingerprint(this.address, move.step, seat, move.choice, move.salt)
-        if (step(m) !== move.step) return refuse('WrongTurn')
-        if (print !== t.locks[seat]) return refuse('NotInvited')
-        if (!show(m, seat, move.choice.card, move.choice.target, now)) return refuse('NotNow')
-        break
-      }
       case 'tick': this.tick(); break
       case 'roll': {
         const drawing = m.phase === Phase.Wait && t.ready.every(Boolean) && t.coin === RANDOM_COIN, about = m.round
@@ -101,10 +103,22 @@ export class FakeRollup implements Rollup {
 
   private tick() {
     const t = this.table, now = Math.floor(this.now())
-    if (t.match.phase !== Phase.Wait) advance(t.match, now, this.price, this.publishedAt)
+    if (t.match.phase !== Phase.Wait) {
+      this.take(now)
+      advance(t.match, now, this.price, this.publishedAt)
+    }
     else if (t.ready.every(Boolean) && t.coin !== RANDOM_COIN) t.match = createMatch(now, this.price)
     else if (t.since && now >= t.since + 60) Object.assign(t.match, { phase: Phase.Over, end: 3 })
     if (t.match.phase === Phase.Over) t.over ||= now
+  }
+  /** Takes the cards in both picks, as the program's tick does. */
+  private take(now: number) {
+    const m = this.table.match, at = step(m)
+    this.picks.forEach((p, who) => { if (p && p.step === at && p.at > 0 && !m.players[who].locked) lock(m, who, p.at) })
+    this.picks.forEach((p, who) => {
+      const player = m.players[who]
+      if (p && p.step === at && player.locked && player.shown === Card.None) show(m, who, p.choice.card, p.choice.target, now)
+    })
   }
   private crank() {
     const timer = setInterval(() => {

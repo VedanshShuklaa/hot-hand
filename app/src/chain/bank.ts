@@ -1,6 +1,6 @@
 /** The bets on Solana: finding duels, offering and accepting them, and getting the money out again. */
-import { PublicKey, Transaction, type Keypair, type TransactionInstruction } from '@solana/web3.js'
-import { DUEL_MARK, DUEL_SIZE, INVITE_AT, PLAYERS_AT, PROGRAM, STAGE_AT, Stage, bytes, call, deliveryAddresses, duelAddress, readDuel, readTable, tableAddress, type Duel, type TableState } from './program'
+import { ComputeBudgetProgram, PublicKey, Transaction, type Keypair, type TransactionInstruction } from '@solana/web3.js'
+import { DUEL_MARK, DUEL_SIZE, INVITE_AT, PLAYERS_AT, PROGRAM, STAGE_AT, Stage, bytes, call, deliveryAddresses, duelAddress, pickAddress, readDuel, readTable, tableAddress, type Duel, type TableState } from './program'
 import { refusal, fromBase64, toBase64, type Rpc, type Stored, type TxError } from './rpc'
 import type { Wallet } from './wallet'
 
@@ -12,9 +12,12 @@ const PATIENCE = 90_000
 const FRESH = 15 * 60_000
 /**
  * Lamports a wallet needs on top of the bet. Offering a duel puts down 0.002 SOL and accepting one
- * 0.01 SOL for storage. It comes back with the result, except for about 0.0004 SOL.
+ * 0.014 SOL for storage. It comes back with the result, except for about 0.004 SOL: the two private
+ * picks stay on the rollup.
  */
-const DEPOSIT = { create: 3_000_000, accept: 11_000_000 }
+const DEPOSIT = { create: 3_000_000, accept: 15_000_000 }
+/** Accepting moves three accounts to the rollup, which takes more compute than Solana's default. */
+const ACCEPT_UNITS = 400_000
 
 export const SOL = 1_000_000_000
 export const inSol = (lamports: number) => `${+(lamports / SOL).toFixed(3)} SOL`
@@ -54,8 +57,13 @@ export class Bank {
   async accept(wallet: Wallet, { address, coin, stake }: Duel, key: PublicKey, invite?: Keypair) {
     await this.afford(wallet, stake + DEPOSIT.accept)
     const table = await tableAddress(address)
-    const accounts = { rival: wallet.address, invite: invite?.publicKey ?? wallet.address, duel: address, table, ...(await deliveryAddresses(table)) }
-    return this.send(wallet, call('accept', accounts, [coin, ...bytes(stake, 8), ...key.toBytes()]), invite)
+    const [pick0, pick1] = await Promise.all([pickAddress(table, 0), pickAddress(table, 1)])
+    const accounts = {
+      rival: wallet.address, invite: invite?.publicKey ?? wallet.address, duel: address, table, pick0, pick1,
+      ...(await deliveryAddresses(table)), ...(await deliveryAddresses(pick0, 'pick0')), ...(await deliveryAddresses(pick1, 'pick1')),
+    }
+    const units = ComputeBudgetProgram.setComputeUnitLimit({ units: ACCEPT_UNITS })
+    return this.send(wallet, [units, call('accept', accounts, [coin, ...bytes(stake, 8), ...key.toBytes()])], invite)
   }
   /** Takes back a duel that nobody has accepted. */
   cancel(wallet: Wallet, { address }: Duel) { return this.send(wallet, call('cancel', { creator: wallet.address, duel: address })) }
@@ -74,8 +82,8 @@ export class Bank {
   }
 
   /** Has the wallet sign one call, sends it and waits until Solana has confirmed it. */
-  private async send(wallet: Wallet, instruction: TransactionInstruction, also?: Keypair): Promise<string> {
-    const { rpc } = this, tx = new Transaction({ feePayer: wallet.address, recentBlockhash: (await rpc.recentHash()) as never }).add(instruction)
+  private async send(wallet: Wallet, instructions: TransactionInstruction | TransactionInstruction[], also?: Keypair): Promise<string> {
+    const { rpc } = this, tx = new Transaction({ feePayer: wallet.address, recentBlockhash: (await rpc.recentHash()) as never }).add(...[instructions].flat())
     let signed = await wallet.sign(await tx.serialize({ requireAllSignatures: false }))
     if (also) {
       const both = Transaction.from(signed)

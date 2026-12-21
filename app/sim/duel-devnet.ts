@@ -5,11 +5,14 @@
  * KEY0=a.json KEY1=b.json pnpm duel:devnet
  */
 import { readFileSync } from 'fs'
+import { Keypair } from '@solana/web3.js'
 import { Bank, inSol } from '../src/chain/bank'
 import { connectRollup } from '../src/chain/connect'
 import type { LiveTable } from '../src/chain/live'
 import { Lobby } from '../src/chain/lobby'
 import { feed, SOLANA } from '../src/chain/net'
+import { privateSender } from '../src/chain/login'
+import { pickAddress } from '../src/chain/program'
 import { Rpc } from '../src/chain/rpc'
 import { Seats } from '../src/chain/seats'
 import { throwaway } from '../src/chain/wallet'
@@ -25,13 +28,31 @@ const money = (amount: number) => `$${(amount / 10_000).toFixed(2)}`
 const memory = (): Storage => { const all = new Map<string, string>(); return { get length() { return all.size }, key: i => [...all.keys()][i] ?? null, getItem: k => all.get(k) ?? null, setItem: (k, v) => void all.set(k, v), removeItem: k => void all.delete(k), clear: () => all.clear() } }
 
 const solana = new Rpc(SOLANA, 'confirmed')
-const rollup = await connectRollup(new Wire(env.VITE_ROLLUP_WIRE!), new Rpc(env.VITE_ROLLUP!, 'processed'), {})
+const sender = privateSender(env.VITE_ROLLUP!)
+const rollup = await connectRollup(new Wire(env.VITE_ROLLUP_WIRE!), new Rpc(env.VITE_ROLLUP!, 'processed'), {}, sender)
 // DEBUG=1 prints every move sent to the rollup, and what became of it.
+const stranger = await Keypair.generate()
 if (env.DEBUG) {
   const send = rollup.send.bind(rollup)
   rollup.send = async (player, table, move) => {
     const at = performance.now(), what = `${move.do}${'step' in move ? ` step ${move.step}` : ''} by ${player.publicKey.toBase58().slice(0, 4)}`
     try { await send(player, table, move); say(`  sent ${what}, ${Math.round(performance.now() - at)} ms`) } catch (e) { say(`  refused ${what}: ${e instanceof Error ? e.message : e}`); throw e }
+    // The player who locked can read their pick back; a stranger who logged in can't.
+    if (move.do === 'lock') {
+      const [own, rival, theirs] = await Promise.all([rollup.pick(player, table, move.who), rollup.pick(player, table, 1 - move.who), rollup.pick(stranger, table, move.who)])
+      // The lock's own transaction carries the card too, so it has to stay hidden as well.
+      const pick = (await pickAddress(table, move.who)).toBase58(), [mine, outside] = await Promise.all([sender(player), sender(stranger)])
+      // The newest transaction that wrote to the pick is this lock; the ticks only read it.
+      type Tx = { transaction: { message: { instructions: unknown[] } }; meta: { logMessages?: string[] } | null } | null
+      const get = (rpc: Rpc, signature: string) => rpc.ask<Tx>('getTransaction', [signature, { encoding: 'json', maxSupportedTransactionVersion: 0 }]).catch(() => null)
+      let lock = '', outsider: Tx = null
+      for (const { signature } of await mine.ask<{ signature: string }[]>('getSignaturesForAddress', [pick, { limit: 6 }])) {
+        if ((await get(mine, signature))?.meta?.logMessages?.some(line => line.includes('Instruction: Lock'))) { lock = signature; outsider = await get(outside, signature); break }
+      }
+      // An outsider gets the signature and an empty message: no accounts, no instructions, no logs.
+      const leaked = !!outsider && (outsider.transaction.message.instructions.length > 0 || !!outsider.meta?.logMessages?.length)
+      say(`  pick ${move.who} as its owner: ${own ? `${word(Card, own.choice.card)} for step ${own.step}` : 'nothing'}; as the rival: ${rival ? 'READABLE' : 'hidden'}; as a stranger: ${theirs ? 'READABLE' : 'hidden'}; its lock as a stranger: ${!lock ? 'not found' : leaked ? 'READABLE' : 'hidden'}`)
+    }
   }
 }
 const lobbies = [0, 1].map(() => new Lobby(new Bank(solana), rollup, new Seats(memory(), memory()), feed))

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { PublicKey } from '@solana/web3.js'
 import { describe, expect, test } from 'vitest'
 import { ClockGuess } from '../src/chain/clock'
-import { PROGRAM, Stage, bytes, call, crankAddress, duelAddress, fingerprint, readDuel, readTable, tableAddress } from '../src/chain/program'
+import { PROGRAM, Stage, bytes, call, crankAddress, duelAddress, pickAddress, readDuel, readPick, readTable, tableAddress } from '../src/chain/program'
 import { Card, advance, createMatch, deal, lock, show, type Match } from '../src/rules'
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../programs/hot-hand/tests/fixtures/${name}.json`, import.meta.url), 'utf8'))
@@ -32,7 +32,7 @@ describe('reading a table', () => {
   })
   test('the rest of the table is read too', () => {
     const { match: _, ...rest } = readTable(fromHex(stored[1].bytes))!
-    expect(rest).toEqual({ duel: name(9), coin: 0, wallets: [name(1), name(2)], keys: [name(3), name(4)], ready: [true, false], locks: ['05'.repeat(32), '06'.repeat(32)], since: 1_797_000_001, asked: 1_797_000_002, over: 1_797_000_003 })
+    expect(rest).toEqual({ duel: name(9), coin: 0, wallets: [name(1), name(2)], keys: [name(3), name(4)], ready: [true, false], since: 1_797_000_001, asked: 1_797_000_002, over: 1_797_000_003 })
   })
   test('anything that is not a table is refused', () => {
     expect(readTable(new Uint8Array(0))).toBeNull()
@@ -61,13 +61,13 @@ describe('reading a duel', () => {
 
 describe('calling the program', () => {
   test('a call names its accounts in the order the program expects them', () => {
-    const ix = call('lock', { player: key(1), table: key(2) }, [9, ...new Uint8Array(32).fill(7)])
+    const ix = call('lock', { player: key(1), pick: key(2), permission: key(3) }, [9, Card.Buy, Card.None])
     expect(ix.programId.equals(PROGRAM)).toBe(true)
-    expect(ix.keys.map(k => [k.pubkey.toBase58(), k.isSigner, k.isWritable])).toEqual([[name(1), true, false], [name(2), false, true]])
-    expect([...ix.data.slice(8)]).toEqual([9, ...Array(32).fill(7)])
+    expect(ix.keys.map(k => [k.pubkey.toBase58(), k.isSigner, k.isWritable])).toEqual([[name(1), true, false], [name(2), false, true], [name(3), false, false]])
+    expect([...ix.data.slice(8)]).toEqual([9, Card.Buy, Card.None])
   })
   test('leaving out an account that has no fixed address is an error', () => {
-    expect(() => call('lock', { player: key(1) })).toThrow(/table/)
+    expect(() => call('lock', { player: key(1) })).toThrow(/pick/)
   })
   test('a given address wins over the fixed one, for a rollup on your own machine', () => {
     const accounts = { payer: key(1), table: key(2), program_identity: key(4), oracle_queue: key(3) }
@@ -83,10 +83,15 @@ describe('calling the program', () => {
   })
 })
 
-/** programs/hot-hand/tests/recorded.rs expects the same bytes from the program. */
-test('a locked card has the fingerprint the program makes', async () => {
-  const print = await fingerprint(key(7), 9, 1, { card: Card.Steal, target: Card.Sell }, new Uint8Array(32).fill(3))
-  expect(print).toBe('08d62b1d43e72a4aa9e5375b8af5f87a68ed62721d23802c466336a3d0fba145')
+test('a pick reads as the program stores it', () => {
+  const stored: string = fixture('pick')
+  expect(readPick(fromHex(stored))).toEqual({ step: 9, card: Card.Steal, target: Card.Sell })
+  expect(readPick(fromHex(stored).slice(0, 40))).toBeNull()
+})
+
+test('each seat at a table has a pick of its own', async () => {
+  const table = await tableAddress(key(1)), picks = [await pickAddress(table, 0), await pickAddress(table, 1), await pickAddress(await tableAddress(key(2)), 0)]
+  expect(new Set([table, ...picks].map(k => k.toBase58())).size).toBe(4)
 })
 
 describe('guessing the rollup clock', () => {

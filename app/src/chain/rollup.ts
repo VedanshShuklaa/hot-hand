@@ -4,12 +4,10 @@ import type { Choice } from '../bot'
 import type { TableState } from './program'
 
 export type Move =
-  /** Says you are at the table. */
-  | { do: 'ready' }
-  /** Locks a card by its fingerprint, for the bell with this number. */
-  | { do: 'lock'; step: number; print: string }
-  /** Shows what you locked. */
-  | { do: 'show'; step: number; choice: Choice; salt: Uint8Array }
+  /** Says you are at seat `who`, and makes your pick private. */
+  | { do: 'ready'; who: number }
+  /** Locks a card for the bell with this number. It goes into your pick, which only you can read. */
+  | { do: 'lock'; who: number; step: number; choice: Choice }
   /** Brings the match up to date with the price of its coin. */
   | { do: 'tick'; feed: PublicKey }
   /** Asks for randomness if the match needs some. */
@@ -26,6 +24,8 @@ export interface Rollup {
   passed(seconds: number): boolean
   /** Calls back with the table and with every change, until the returned function is called. */
   watch(table: PublicKey, heard: (t: TableState) => void): () => void
+  /** What this key locked last at seat `who`, read from its private pick. Only that key may read it. */
+  pick(player: Keypair, table: PublicKey, who: number): Promise<{ step: number; choice: Choice } | null>
   /** Signs a move with this key and sends it. Rejects with `Failed` when it was turned down. */
   send(player: Keypair, table: PublicKey, move: Move): Promise<void>
 }

@@ -194,6 +194,276 @@
           }
         },
         {
+          "name": "buffer_pick0",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick0"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                250,
+                176,
+                69,
+                101,
+                48,
+                6,
+                195,
+                188,
+                16,
+                231,
+                228,
+                157,
+                131,
+                207,
+                112,
+                237,
+                179,
+                111,
+                153,
+                47,
+                33,
+                193,
+                182,
+                186,
+                212,
+                122,
+                92,
+                65,
+                94,
+                119,
+                242,
+                119
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_pick0",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick0"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_pick0",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick0"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "pick0",
+          "writable": true
+        },
+        {
+          "name": "buffer_pick1",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick1"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                250,
+                176,
+                69,
+                101,
+                48,
+                6,
+                195,
+                188,
+                16,
+                231,
+                228,
+                157,
+                131,
+                207,
+                112,
+                237,
+                179,
+                111,
+                153,
+                47,
+                33,
+                193,
+                182,
+                186,
+                212,
+                122,
+                92,
+                65,
+                94,
+                119,
+                242,
+                119
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_pick1",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick1"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_pick1",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pick1"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "pick1",
+          "writable": true
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         },
@@ -403,7 +673,7 @@
         {
           "name": "magic_fee_vault",
           "writable": true,
-          "address": "5SRuhQybZ3FqmymaxoipqnieGZ5bNnrQqYwUZSRoCCZQ"
+          "address": "EUJssY6kG5fb35s9Lc6jyh6joRPo2e2MhJqoKCqcTt5b"
         },
         {
           "name": "hydra",
@@ -428,8 +698,9 @@
     {
       "name": "lock",
       "docs": [
-        "Locks a card for the next bell by its fingerprint. `step` says which bell is meant, so that",
-        "a call that arrives late can't land in the next turn."
+        "Locks a card for the bell numbered `step`. It goes into the player's private pick, where the",
+        "rival can't read it; the table only learns that they have locked. The first tick after both",
+        "have locked, or just before the bell, turns both cards over. A lock can be changed until then."
       ],
       "discriminator": [
         21,
@@ -447,8 +718,11 @@
           "signer": true
         },
         {
-          "name": "table",
+          "name": "pick",
           "writable": true
+        },
+        {
+          "name": "permission"
         }
       ],
       "args": [
@@ -457,12 +731,19 @@
           "type": "u8"
         },
         {
-          "name": "hash",
+          "name": "card",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "defined": {
+              "name": "Card"
+            }
+          }
+        },
+        {
+          "name": "target",
+          "type": {
+            "defined": {
+              "name": "Card"
+            }
           }
         }
       ]
@@ -575,7 +856,8 @@
     {
       "name": "ready",
       "docs": [
-        "Says a player is at the table. The match starts with the first tick after both are."
+        "Says a player is at the table, and makes their pick private: from here on only their browser",
+        "can read it. The match starts with the first tick after both are there."
       ],
       "discriminator": [
         21,
@@ -595,6 +877,30 @@
         {
           "name": "table",
           "writable": true
+        },
+        {
+          "name": "pick",
+          "docs": [
+            "The player's own pick. It pays for its permission."
+          ],
+          "writable": true
+        },
+        {
+          "name": "permission",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "address": "MagicVau1t999999999999999999999999999999999"
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
         }
       ],
       "args": []
@@ -775,63 +1081,6 @@
       "args": []
     },
     {
-      "name": "show",
-      "docs": [
-        "Shows a locked card, once the rival can't choose any more."
-      ],
-      "discriminator": [
-        234,
-        167,
-        140,
-        182,
-        56,
-        69,
-        61,
-        209
-      ],
-      "accounts": [
-        {
-          "name": "player",
-          "signer": true
-        },
-        {
-          "name": "table",
-          "writable": true
-        }
-      ],
-      "args": [
-        {
-          "name": "step",
-          "type": "u8"
-        },
-        {
-          "name": "card",
-          "type": {
-            "defined": {
-              "name": "Card"
-            }
-          }
-        },
-        {
-          "name": "target",
-          "type": {
-            "defined": {
-              "name": "Card"
-            }
-          }
-        },
-        {
-          "name": "salt",
-          "type": {
-            "array": [
-              "u8",
-              32
-            ]
-          }
-        }
-      ]
-    },
-    {
       "name": "tick",
       "docs": [
         "Brings the match up to date. Anyone may call it; it only does what is due."
@@ -856,6 +1105,12 @@
           "docs": [
             "when read. Before the coin is drawn its price isn't used."
           ]
+        },
+        {
+          "name": "pick0"
+        },
+        {
+          "name": "pick1"
         }
       ],
       "args": []
@@ -917,6 +1172,19 @@
       ]
     },
     {
+      "name": "Pick",
+      "discriminator": [
+        240,
+        89,
+        147,
+        71,
+        106,
+        143,
+        252,
+        174
+      ]
+    },
+    {
       "name": "Table",
       "discriminator": [
         34,
@@ -973,8 +1241,8 @@
     },
     {
       "code": 6008,
-      "name": "NotThatCard",
-      "msg": "That isn't the card you locked"
+      "name": "NotPrivate",
+      "msg": "Your pick isn't private yet"
     },
     {
       "code": 6009,
@@ -1363,6 +1631,66 @@
       }
     },
     {
+      "name": "Pick",
+      "docs": [
+        "A player's card for the next bell. On the rollup only that player's browser can read it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "table",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "who",
+            "type": "u8"
+          },
+          {
+            "name": "key",
+            "docs": [
+              "The key the player's browser plays with. It alone can lock, and read, this pick."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "step",
+            "docs": [
+              "The bell the card is for."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "card",
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "target",
+            "type": {
+              "defined": {
+                "name": "Card"
+              }
+            }
+          },
+          {
+            "name": "at",
+            "docs": [
+              "When it was locked. Zero before the first lock."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Player",
       "type": {
         "kind": "struct",
@@ -1540,23 +1868,6 @@
             "type": {
               "array": [
                 "bool",
-                2
-              ]
-            }
-          },
-          {
-            "name": "locks",
-            "docs": [
-              "Fingerprints of the cards locked last."
-            ],
-            "type": {
-              "array": [
-                {
-                  "array": [
-                    "u8",
-                    32
-                  ]
-                },
                 2
               ]
             }

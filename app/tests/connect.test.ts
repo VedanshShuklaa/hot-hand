@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { Keypair, PublicKey, Transaction } from '@solana/web3.js'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { connectRollup } from '../src/chain/connect'
-import { PROGRAM, crankAddress } from '../src/chain/program'
+import { PROGRAM, crankAddress, permissionAddress, pickAddress } from '../src/chain/program'
 import { Failed, Refused, Rpc, toBase64 } from '../src/chain/rpc'
 import type { Rollup } from '../src/chain/rollup'
 import type { Wire } from '../src/chain/wire'
@@ -147,17 +147,19 @@ describe('the connection to the rollup', () => {
   })
   test('a move is signed and paid for by the player', async () => {
     const { sent } = server(), rollup = await connect()
-    await finish(rollup.send(ann, table, { do: 'show', step: 5, choice: { card: Card.Steal, target: Card.Sell }, salt: new Uint8Array(32).fill(9) }))
-    const [tx] = sent, move = ours(tx)
+    await finish(rollup.send(ann, table, { do: 'lock', who: 1, step: 5, choice: { card: Card.Steal, target: Card.Sell } }))
+    const [tx] = sent, move = ours(tx), pick = await pickAddress(table, 1)
     expect(tx.feePayer!.equals(ann.publicKey)).toBe(true)
     expect(await tx.verifySignatures()).toBe(true)
-    expect(move.keys.map(k => k.pubkey.toBase58())).toEqual([ann.publicKey.toBase58(), table.toBase58()])
-    expect([...move.data.slice(8)]).toEqual([5, Card.Steal, Card.Sell, ...Array(32).fill(9)])
+    expect(move.keys.map(k => k.pubkey.toBase58())).toEqual([ann.publicKey, pick, await permissionAddress(pick)].map(k => k.toBase58()))
+    expect([...move.data.slice(8)]).toEqual([5, Card.Steal, Card.Sell])
   })
-  test('a lock carries the fingerprint and nothing about the card', async () => {
+  test('a lock goes into the pick of the player and leaves the table alone', async () => {
     const { sent } = server(), rollup = await connect()
-    await finish(rollup.send(ann, table, { do: 'lock', step: 2, print: 'ab'.repeat(32) }))
-    expect([...ours(sent[0]).data.slice(8)]).toEqual([2, ...Array(32).fill(0xab)])
+    await finish(rollup.send(ann, table, { do: 'lock', who: 0, step: 2, choice: { card: Card.Buy, target: Card.None } }))
+    const keys = ours(sent[0]).keys.map(k => k.pubkey.toBase58())
+    expect(keys).toContain((await pickAddress(table, 0)).toBase58())
+    expect(keys).not.toContain(table.toBase58())
   })
   test('the same move sent twice makes two different transactions', async () => {
     const { sent } = server(), rollup = await connect()
@@ -173,26 +175,26 @@ describe('the connection to the rollup', () => {
   test('a refusal says why', async () => {
     const { say } = server(), rollup = await connect()
     say.refuse = { code: -32002, message: 'Transaction simulation failed', data: { err: { InstructionError: [1, { Custom: 6006 }] }, logs: [] } }
-    const { error } = (await finish(rollup.send(ann, table, { do: 'ready' }))) as { error: Refused }
+    const { error } = (await finish(rollup.send(ann, table, { do: 'ready', who: 0 }))) as { error: Refused }
     expect(error).toBeInstanceOf(Refused)
     expect(error.code).toBe(Refused.NotNow)
   })
   test('any other answer is passed on as it is', async () => {
     const { say } = server(), rollup = await connect()
     say.refuse = { code: -32005, message: 'Node is behind' }
-    const { error } = (await finish(rollup.send(ann, table, { do: 'ready' }))) as { error: Error }
+    const { error } = (await finish(rollup.send(ann, table, { do: 'ready', who: 0 }))) as { error: Error }
     expect(error).toBeInstanceOf(Failed)
     expect(error).not.toBeInstanceOf(Refused)
     expect(error.message).toMatch(/Node is behind/)
   })
   test('a blockhash is used for a while, but not until it runs out', async () => {
     const { asked } = server(), rollup = await connect(), hashes = () => asked.filter(a => a.method === 'getLatestBlockhash').length
-    await finish(rollup.send(ann, table, { do: 'ready' }))
+    await finish(rollup.send(ann, table, { do: 'ready', who: 0 }))
     const before = hashes()
-    await finish(rollup.send(ann, table, { do: 'ready' }))
+    await finish(rollup.send(ann, table, { do: 'ready', who: 0 }))
     expect(hashes()).toBe(before)
     await pass(40_000)
-    await finish(rollup.send(ann, table, { do: 'ready' }))
+    await finish(rollup.send(ann, table, { do: 'ready', who: 0 }))
     expect(hashes()).toBeGreaterThan(before)
   })
 })

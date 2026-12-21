@@ -1,6 +1,5 @@
 /** How to talk to the program in programs/hot-hand: its addresses, its calls and the bytes it stores. */
 import { PublicKey, TransactionInstruction } from '@solana/web3.js'
-import type { Choice } from '../bot'
 import { Card, RULES, type End, type Ev, type LogEntry, type Match, type Phase, type Player } from '../rules'
 import idl from './hot_hand.json'
 
@@ -8,6 +7,8 @@ export const PROGRAM = new PublicKey(idl.address)
 /** The program that keeps accounts safe on Solana while a rollup works on them. */
 export const DELEGATION = new PublicKey('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh')
 const HYDRA = new PublicKey('eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf')
+/** The program that decides who may read an account on the private rollup. */
+const PERMISSIONS = new PublicKey('ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1')
 
 // --- Calls -----------------------------------------------------------------
 
@@ -37,21 +38,20 @@ const find = async (program: PublicKey, ...seeds: (string | Uint8Array)[]) =>
 
 export const duelAddress = (creator: PublicKey, made: number) => find(PROGRAM, 'duel', creator.toBytes(), bytes(made, 8))
 export const tableAddress = (duel: PublicKey) => find(PROGRAM, 'table', duel.toBytes())
+/** Where a player's locked card waits on the rollup, readable only by that player's browser. */
+export const pickAddress = (table: PublicKey, who: number) => find(PROGRAM, 'pick', table.toBytes(), Uint8Array.of(who))
+/** The permission that keeps a pick private. */
+export const permissionAddress = (pick: PublicKey) => find(PERMISSIONS, 'permission:', pick.toBytes())
 /** The account that proves to the randomness service that this program is asking. */
 export const identityAddress = () => find(PROGRAM, 'identity')
 /** A table's scheduled ticks. They have an account of their own. */
 export const crankAddress = (table: PublicKey) => find(HYDRA, 'crank', table.toBytes(), new Uint8Array(32))
-/** The accounts that take a table to the rollup. */
-export const deliveryAddresses = async (table: PublicKey) => ({
-  buffer_table: await find(PROGRAM, 'buffer', table.toBytes()),
-  delegation_record_table: await find(DELEGATION, 'delegation', table.toBytes()),
-  delegation_metadata_table: await find(DELEGATION, 'delegation-metadata', table.toBytes()),
+/** The accounts that take an account to the rollup. `name` is what the program calls it. */
+export const deliveryAddresses = async (account: PublicKey, name = 'table') => ({
+  [`buffer_${name}`]: await find(PROGRAM, 'buffer', account.toBytes()),
+  [`delegation_record_${name}`]: await find(DELEGATION, 'delegation', account.toBytes()),
+  [`delegation_metadata_${name}`]: await find(DELEGATION, 'delegation-metadata', account.toBytes()),
 })
-
-/** What you send before the bell in place of your card: nobody can tell the card from it. */
-export async function fingerprint(table: PublicKey, step: number, who: number, { card, target }: Choice, salt: Uint8Array): Promise<string> {
-  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from([...table.toBytes(), step, who, card, target, ...salt]))))
-}
 
 // --- Stored bytes ----------------------------------------------------------
 
@@ -87,8 +87,6 @@ export interface TableState {
   /** The keys both browsers play with. */
   keys: [string, string]
   ready: [boolean, boolean]
-  /** Fingerprints of the cards locked last. */
-  locks: [string, string]
   /** When the first player turned up, randomness was last asked for, and the match was seen to be over. */
   since: number; asked: number; over: number
   match: Match
@@ -114,6 +112,16 @@ function reader(data: Uint8Array, kind: 'Duel' | 'Table', size: number) {
   }
 }
 
+/** A player's pick: the card they locked last, and for which bell. */
+export function readPick(data: Uint8Array): { step: number; card: Card; target: Card } | null {
+  const mark = idl.accounts.find(a => a.name === 'Pick')!.discriminator
+  if (data.length < PICK_SIZE || mark.some((b, i) => data[i] !== b)) return null
+  // After the table, the bump, the seat and the key.
+  const at = 8 + 32 + 1 + 1 + 32
+  return { step: data[at], card: data[at + 1] as Card, target: data[at + 2] as Card }
+}
+const PICK_SIZE = 85
+
 export const DUEL_SIZE = 163
 /** Where a duel keeps its stage and the key for a friend. Lists of duels are searched by these. */
 export const STAGE_AT = 8, PLAYERS_AT = 27, INVITE_AT = 123
@@ -127,7 +135,7 @@ export function readDuel(address: PublicKey, data: Uint8Array): Duel | null {
   return { address, stage, coin: r.u8(), made: r.i64(), stake: r.i64(), players: r.twice(r.key), key: r.key(), invite: r.key(), accepted: r.i64() }
 }
 
-const LOG = 16, TABLE_SIZE = 780
+const LOG = 16, TABLE_SIZE = 716
 
 export function readTable(data: Uint8Array): TableState | null {
   const r = reader(data, 'Table', TABLE_SIZE)
@@ -135,7 +143,7 @@ export function readTable(data: Uint8Array): TableState | null {
   const { u8, i8, u32, i64, bool, key, cards, take, twice } = r
   const duel = key()
   u8() // The address bump.
-  const table = { duel, coin: u8(), wallets: twice(key), keys: twice(key), ready: twice(bool), locks: twice(() => hex(take(32))), since: i64(), asked: i64(), over: i64() }
+  const table = { duel, coin: u8(), wallets: twice(key), keys: twice(key), ready: twice(bool), since: i64(), asked: i64(), over: i64() }
   const now = { phase: u8() as Phase, round: u8(), turn: u8(), bell: i64(), price: i64(), anchor: i64(), base: i64(), index: i64() }
   const player = (): Player => ({
     cash: i64(), sol: i64(), mark: i64(), lev: i64(), short: i64(), shortMark: i64(), shield: bool(),

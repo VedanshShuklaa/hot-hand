@@ -23,7 +23,7 @@ local = []
 
 [dependencies]
 anchor-lang = "=1.0.2"
-ephemeral-rollups-sdk = { version = "=0.18.2", features = ["anchor", "crank", "vrf"] }
+ephemeral-rollups-sdk = { version = "=0.18.2", features = ["anchor", "crank", "vrf", "access-control"] }
 # Types for the instruction a Hydra crank runs (same version the SDK uses).
 hydra-api = "0.2"
 solana-sha256-hasher = { version = "3.1", features = ["sha2"] }

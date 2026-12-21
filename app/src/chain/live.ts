@@ -5,7 +5,7 @@ import { canChoose } from '../match/practice'
 import type { Feed } from '../match/prices'
 import type { Table } from '../match/table'
 import { Card, Phase, advance, canLock, createMatch, indexAt, needsCards, step, type Match } from '../rules'
-import { fingerprint, type TableState } from './program'
+import type { TableState } from './program'
 import { Failed } from './rpc'
 import type { Move, Rollup } from './rollup'
 
@@ -23,8 +23,9 @@ const NOTHING_YET: Match = { ...createMatch(0, 1), phase: Phase.Wait }
 /**
  * A match on the rollup. Everything you see is what the rollup said last, except that money follows
  * the live price in between. The page also does what is due there: it says you are at the table,
- * rings bells, asks for cards and shows what you locked. The other page does the same, and so does
- * the crank; whoever is late changes nothing.
+ * rings bells and asks for cards. The other page does the same, and so does the crank; whoever is
+ * late changes nothing. A locked card goes into your private pick, and the next tick after both
+ * have locked turns both over.
  */
 export class LiveTable implements Table {
   readonly live = true
@@ -44,13 +45,10 @@ export class LiveTable implements Table {
   private unwatch = () => {}
   private unheard = 0
   private askAt = 0
-  private showAt = 0
   private sentAt = 0
   private wound = false
-  /** What you could lock before the next bell, by fingerprint, and the salt that goes with it. */
-  private prints = new Map<string, Choice>()
-  private salt: Uint8Array = new Uint8Array(32)
-  private about = ''
+  /** The bell for which this page last read its own pick, after a reload. */
+  private recalled = -1
 
   constructor(private rollup: Rollup, readonly address: PublicKey, readonly me: 0 | 1, private key: Keypair, private feeds: (coin: Coin) => Feed) {
     this.begun = new Promise(done => (this.begin = done))
@@ -77,20 +75,22 @@ export class LiveTable implements Table {
   tick() {
     const m = this.match
     this.now = this.rollup.now()
-    this.price = this.feed?.read(this.now) || m.price
+    // Before the first live price, a table that hasn't begun has no price of its own: its 1 is a placeholder.
+    this.price = this.feed?.read(this.now) || (m.phase === Phase.Wait ? 0 : m.price)
     if (m.phase !== Phase.Over) m.index = indexAt(m, this.price)
-    this.showMine()
     this.doWhatIsDue()
   }
 
   lock(card: Card, target: Card = Card.None) {
-    const { match: m, me } = this, choice = [...this.prints].find(([, c]) => c.card === card && c.target === target)
-    if (this.mine || !choice || !canChoose(m, me, card, target) || !canLock(m, me, this.now)) return false
-    const [print, mine] = choice, back = () => { if (this.mine === mine && !this.match.players[me].locked) this.mine = null }
+    const { match: m, me } = this
+    if (this.mine || !canChoose(m, me, card, target) || !canLock(m, me, this.now)) return false
+    const mine: Choice = { card, target }, back = () => { if (this.mine === mine && !this.match.players[me].locked) this.mine = null }
     this.mine = mine
     this.sentAt = performance.now()
     setTimeout(back, LOST)
-    void this.send({ do: 'lock', step: step(m), print }).catch(back)
+    // The table hears of the lock with the next tick, so this page asks for one straight away.
+    void this.send({ do: 'lock', who: me, step: step(m), choice: mine })
+      .then(() => this.send({ do: 'tick', feed: new PublicKey(this.coin.feed) }).catch(() => {}), back)
     return true
   }
 
@@ -111,43 +111,25 @@ export class LiveTable implements Table {
     }
     if (m.phase !== before.phase || step(m) !== step(before)) this.mine = null
     if (mine.locked) {
-      this.mine ??= this.prints.get(t.locks[this.me]) ?? null
       if (this.sentAt) this.lag = Math.round(performance.now() - this.sentAt)
       this.sentAt = 0
+      if (!this.mine) this.recall(step(m))
     }
-    const about = [m.phase, step(m), m.offer, mine.hand, m.players[1 - this.me].hand].join(';')
-    if (about !== this.about) void this.prepare((this.about = about))
     if (m.phase !== Phase.Wait) this.begin()
     if (m.phase === Phase.Over) this.unwatch()
     this.tick()
   }
 
-  /**
-   * Works out the fingerprint of everything you could lock before the next bell. The salt comes from
-   * your key, so after a reload the page can still tell which card is the locked one.
-   */
-  private async prepare(about: string) {
-    const { match: m, me, key, address } = this, at = step(m), drafting = m.phase === Phase.Draft
-    const targets = (card: Card): Card[] => (card === Card.Steal && !drafting ? m.players[1 - me].hand : [Card.None])
-    // Stay is never in a hand, and can be locked in every turn.
-    const choices = (drafting ? m.offer : [...m.players[me].hand, Card.Stay]).flatMap(card => targets(card).map(target => ({ card, target })))
-    const salt = new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from([...key.secretKey.slice(0, 32), ...address.toBytes(), at])))
-    const prints = new Map(await Promise.all(choices.map(async c => [await fingerprint(address, at, me, c, salt), c] as const)))
-    if (this.about !== about) return
-    Object.assign(this, { salt, prints })
-    if (this.match.players[me].locked) this.mine ??= prints.get(this.state!.locks[me]) ?? null
+  /** After a reload this page doesn't know what it locked, but its private pick does. */
+  private recall(at: number) {
+    if (this.recalled === at) return
+    this.recalled = at
+    void this.rollup.pick(this.key, this.address, this.me).then(pick => {
+      if (pick && pick.step === at && step(this.match) === at && !this.mine) this.mine = pick.choice
+    }, () => { this.recalled = -1 })
   }
 
   // --- Work ------------------------------------------------------------------
-
-  /** Shows your locked card as soon as your rival can't answer to it any more. */
-  private showMine() {
-    const { match: m, me, mine, now } = this, { locked, shown } = m.players[me]
-    if (!mine || !locked || shown || now < this.showAt) return
-    if (!m.players[1 - me].locked && !this.rollup.passed(m.bell - m.rules.showSecs)) return
-    this.showAt = now + ASK_AGAIN
-    void this.send({ do: 'show', step: step(m), choice: mine, salt: this.salt }).catch(() => {})
-  }
 
   private doWhatIsDue() {
     const { now, state, match: m } = this
@@ -172,7 +154,7 @@ export class LiveTable implements Table {
     const patient = now - me * ASK_AGAIN
     if (m.phase === Phase.Over) return patient >= over + LINGER_SECS + 1 ? { do: 'finish' } : null
     if (m.phase === Phase.Wait) {
-      if (!ready[me]) return { do: 'ready' }
+      if (!ready[me]) return { do: 'ready', who: me }
       if (!ready[1 - me]) return patient >= since + START_SECS ? tick : null
       return coin === RANDOM_COIN ? { do: 'roll' } : tick
     }

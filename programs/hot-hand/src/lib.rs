@@ -1,14 +1,23 @@
 //! Hot Hand: two players, a bet each, one live coin price and three cards a round.
 //!
 //! The bets stay on Solana, in a `Duel` that no rollup ever touches. When a rival accepts, a `Table`
-//! is made for this one match and moved to an Ephemeral Rollup, where the whole match is played.
-//! When it is over the table comes back, and the same transaction pays the winner.
+//! is made for this one match and moved to MagicBlock's Private Ephemeral Rollup, where the whole
+//! match is played. Each player also gets a `Pick` there that only their browser can read: the card
+//! they locked waits in it until both have chosen. When the match is over the table comes back, and
+//! the same transaction pays the winner.
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
 use anchor_lang::{derive_program_address, InstructionData};
+use ephemeral_rollups_sdk::access_control::instructions::CreateEphemeralPermissionCpi;
+use ephemeral_rollups_sdk::access_control::structs::{
+    EphemeralMembersArgs, EphemeralPermission, Member, TX_BALANCES_FLAG, TX_LOGS_FLAG,
+    TX_MESSAGE_FLAG,
+};
 use ephemeral_rollups_sdk::anchor::{commit, delegate, ephemeral, vrf, vrf_callback};
-use ephemeral_rollups_sdk::consts::{DELEGATION_PROGRAM_ID, EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID};
+use ephemeral_rollups_sdk::consts::{
+    DELEGATION_PROGRAM_ID, EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID,
+};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
 use ephemeral_rollups_sdk::crank::hydra::{
     ephemeral as hydra, find_ephemeral_crank_pda, CreateArgs,
@@ -33,6 +42,7 @@ declare_id!("HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U");
 
 pub const DUEL: &[u8] = b"duel";
 pub const TABLE: &[u8] = b"table";
+pub const PICK: &[u8] = b"pick";
 
 /// The smallest bet, in lamports. Solana refuses to pay less than this to an empty wallet.
 pub const MIN_STAKE: u64 = 1_000_000;
@@ -59,15 +69,19 @@ const CRANK_SLOTS: u64 = 50;
 const CRANK_TICKS: u64 = 1_200;
 /// Lamports a table brings along for its crank and its payout. What is left goes back.
 pub const TABLE_FUND: u64 = 200_000;
+/// Lamports a pick brings along to pay for its permission on the rollup.
+pub const PICK_FUND: u64 =
+    ephemeral_rollups_sdk::ephemeral_accounts::rent(EphemeralPermission::size_of(1) as u32);
 /// What paying out may cost in compute.
 const SETTLE_UNITS: u32 = 100_000;
 
 const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&ID);
 
-/// Every table goes to this rollup. Whoever runs a rollup decides what comes back from it, so a
-/// player must not be able to choose one of their own.
+/// Every table goes to this rollup: MagicBlock's private one on devnet, which runs in a TEE and only
+/// shows an account to the keys its permission lists. Whoever runs a rollup decides what comes back
+/// from it, so a player must not be able to choose one of their own.
 #[cfg(not(feature = "local"))]
-pub const ROLLUP: Pubkey = pubkey!("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57");
+pub const ROLLUP: Pubkey = pubkey!("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
 /// A rollup on your own machine.
 #[cfg(feature = "local")]
 pub const ROLLUP: Pubkey = pubkey!("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev");
@@ -90,20 +104,6 @@ pub const QUEUE: Pubkey = ephemeral_rollups_sdk::vrf::consts::DEFAULT_EPHEMERAL_
 
 fn now() -> Result<i64> {
     Ok(Clock::get()?.unix_timestamp)
-}
-
-/// What a player sends before the bell in place of their card. Nobody can tell the card from it,
-/// and it fits no other card, player, turn or match.
-pub fn fingerprint(
-    table: &Pubkey,
-    step: u8,
-    who: usize,
-    card: Card,
-    target: Card,
-    salt: &[u8; 32],
-) -> [u8; 32] {
-    let choice = [step, who as u8, card as u8, target as u8];
-    hashv(&[table.as_ref(), &choice, salt]).to_bytes()
 }
 
 #[ephemeral]
@@ -170,6 +170,8 @@ pub mod hot_hand {
             stake,
         )?;
         bet(&a.rival, &a.table, &a.system_program, TABLE_FUND)?;
+        bet(&a.rival, &a.pick0, &a.system_program, PICK_FUND)?;
+        bet(&a.rival, &a.pick1, &a.system_program, PICK_FUND)?;
         a.duel.stage = Stage::Playing;
         a.duel.players[1] = a.rival.key();
         a.duel.accepted = now()?;
@@ -181,21 +183,36 @@ pub mod hot_hand {
             wallets: a.duel.players,
             keys: [a.duel.key, key],
             ready: [false; 2],
-            locks: [[0; 32]; 2],
             since: 0,
             asked: 0,
             over: 0,
             game: Match::default(),
         };
         table.try_serialize(&mut &mut a.table.try_borrow_mut_data()?[..])?;
-        a.delegate_table(
-            &a.rival,
-            &[TABLE, table.duel.as_ref()],
-            DelegateConfig {
-                validator: Some(ROLLUP),
-                ..Default::default()
-            },
-        )?;
+        let config = || DelegateConfig {
+            validator: Some(ROLLUP),
+            ..Default::default()
+        };
+        let place = a.table.key();
+        for (who, (pick, bump)) in [(&a.pick0, ctx.bumps.pick0), (&a.pick1, ctx.bumps.pick1)]
+            .into_iter()
+            .enumerate()
+        {
+            let pick_data = Pick {
+                table: place,
+                bump,
+                who: who as u8,
+                key: table.keys[who],
+                step: 0,
+                card: Card::None,
+                target: Card::None,
+                at: 0,
+            };
+            pick_data.try_serialize(&mut &mut pick.try_borrow_mut_data()?[..])?;
+        }
+        a.delegate_table(&a.rival, &[TABLE, table.duel.as_ref()], config())?;
+        a.delegate_pick0(&a.rival, &[PICK, place.as_ref(), &[0]], config())?;
+        a.delegate_pick1(&a.rival, &[PICK, place.as_ref(), &[1]], config())?;
         Ok(())
     }
 
@@ -235,10 +252,34 @@ pub mod hot_hand {
 
     // --- On the rollup: the match --------------------------------------------
 
-    /// Says a player is at the table. The match starts with the first tick after both are.
-    pub fn ready(ctx: Context<Act>) -> Result<()> {
-        let who = ctx.accounts.seat()?;
-        let table = &mut ctx.accounts.table;
+    /// Says a player is at the table, and makes their pick private: from here on only their browser
+    /// can read it. The match starts with the first tick after both are there.
+    pub fn ready(ctx: Context<Ready>) -> Result<()> {
+        let a = ctx.accounts;
+        let who = a.pick.who as usize;
+        require!(a.table.keys[who] == a.player.key(), Refused::NoSeat);
+        let made = *a.permission.owner == PERMISSION_PROGRAM_ID && !a.permission.data_is_empty();
+        if !made {
+            let place = a.table.key();
+            let seeds: &[&[u8]] = &[PICK, place.as_ref(), &[a.pick.who], &[a.pick.bump]];
+            CreateEphemeralPermissionCpi {
+                payer: a.pick.to_account_info(),
+                permissioned_account: a.pick.to_account_info(),
+                permission: a.permission.to_account_info(),
+                vault: a.vault.to_account_info(),
+                magic_program: a.magic_program.to_account_info(),
+                permission_program: a.permission_program.to_account_info(),
+                args: EphemeralMembersArgs {
+                    is_private: true,
+                    members: vec![Member {
+                        flags: TX_LOGS_FLAG | TX_MESSAGE_FLAG | TX_BALANCES_FLAG,
+                        pubkey: a.player.key(),
+                    }],
+                },
+            }
+            .invoke_signed(&[seeds])?;
+        }
+        let table = &mut a.table;
         require!(table.game.phase == Phase::Wait, Refused::NotNow);
         table.ready[who] = true;
         if table.since == 0 {
@@ -247,31 +288,19 @@ pub mod hot_hand {
         Ok(())
     }
 
-    /// Locks a card for the next bell by its fingerprint. `step` says which bell is meant, so that
-    /// a call that arrives late can't land in the next turn.
-    pub fn lock(ctx: Context<Act>, step: u8, hash: [u8; 32]) -> Result<()> {
-        let who = ctx.accounts.seat()?;
-        let table = &mut ctx.accounts.table;
-        require!(table.game.step() == step, Refused::WrongTurn);
-        require!(table.game.lock(who, now()?), Refused::NotNow);
-        table.locks[who] = hash;
-        Ok(())
-    }
-
-    /// Shows a locked card, once the rival can't choose any more.
-    pub fn show(
-        ctx: Context<Act>,
-        step: u8,
-        card: Card,
-        target: Card,
-        salt: [u8; 32],
-    ) -> Result<()> {
-        let who = ctx.accounts.seat()?;
-        let table = &mut ctx.accounts.table;
-        require!(table.game.step() == step, Refused::WrongTurn);
-        let hash = fingerprint(&table.key(), step, who, card, target, &salt);
-        require!(table.locks[who] == hash, Refused::NotThatCard);
-        require!(table.game.show(who, card, target, now()?), Refused::NotNow);
+    /// Locks a card for the bell numbered `step`. It goes into the player's private pick, where the
+    /// rival can't read it; the table only learns that they have locked. The first tick after both
+    /// have locked, or just before the bell, turns both cards over. A lock can be changed until then.
+    pub fn lock(ctx: Context<Lock>, step: u8, card: Card, target: Card) -> Result<()> {
+        let a = ctx.accounts;
+        // Without its permission a pick is public, and the card would be out in the open.
+        let private = *a.permission.owner == PERMISSION_PROGRAM_ID && !a.permission.data_is_empty();
+        require!(private, Refused::NotPrivate);
+        let pick = &mut a.pick;
+        pick.step = step;
+        pick.card = card;
+        pick.target = target;
+        pick.at = now()?;
         Ok(())
     }
 
@@ -283,6 +312,7 @@ pub mod hot_hand {
         let price = oracle::read(&ctx.accounts.feed);
         let (price, at) = price.unwrap_or((table.game.price, 0));
         if table.game.phase != Phase::Wait {
+            table.take([&ctx.accounts.pick0, &ctx.accounts.pick1], now);
             table.game.advance(now, price, at);
         } else if table.ready == [true; 2] && table.coin != RANDOM_COIN && now - at <= FRESH_SECS {
             table.game = Match::new(now, price);
@@ -377,7 +407,12 @@ pub mod hot_hand {
                 scheduled: &[
                     ScheduledIx {
                         program_id: ID.to_bytes(),
-                        metas: &[SchedMeta::writable(me), SchedMeta::readonly(feed)],
+                        metas: &[
+                            SchedMeta::writable(me),
+                            SchedMeta::readonly(feed),
+                            SchedMeta::readonly(pick_address(&table.key(), 0).to_bytes()),
+                            SchedMeta::readonly(pick_address(&table.key(), 1).to_bytes()),
+                        ],
                         data: &instruction::Tick {}.data(),
                     },
                     ScheduledIx {
@@ -437,6 +472,11 @@ const CRANK_SEED: [u8; 32] = [0; 32];
 
 fn crank_program() -> Pubkey {
     Pubkey::new_from_array(hydra_api::ephemeral::ID.to_bytes())
+}
+
+/// Where a player's pick is.
+pub fn pick_address(table: &Pubkey, who: u8) -> Pubkey {
+    Pubkey::find_program_address(&[PICK, table.as_ref(), &[who]], &ID).0
 }
 
 /// The account with a table's scheduled ticks.
@@ -517,8 +557,6 @@ pub struct Table {
     /// The keys both browsers play with. They can play cards and nothing else.
     pub keys: [Pubkey; 2],
     pub ready: [bool; 2],
-    /// Fingerprints of the cards locked last.
-    pub locks: [[u8; 32]; 2],
     /// When the first player turned up.
     pub since: i64,
     /// When randomness was last asked for.
@@ -528,7 +566,41 @@ pub struct Table {
     pub game: Match,
 }
 
+/// A player's card for the next bell. On the rollup only that player's browser can read it.
+#[account]
+#[derive(InitSpace)]
+pub struct Pick {
+    pub table: Pubkey,
+    pub bump: u8,
+    pub who: u8,
+    /// The key the player's browser plays with. It alone can lock, and read, this pick.
+    pub key: Pubkey,
+    /// The bell the card is for.
+    pub step: u8,
+    pub card: Card,
+    pub target: Card,
+    /// When it was locked. Zero before the first lock.
+    pub at: i64,
+}
+
 impl Table {
+    /// Takes the cards locked in both picks. A lock counts from the moment it was made, and both
+    /// cards are turned over once neither player can choose any more.
+    fn take(&mut self, picks: [&Pick; 2], now: i64) {
+        let step = self.game.step();
+        for (who, pick) in picks.iter().enumerate() {
+            if pick.at > 0 && pick.step == step && !self.game.players[who].locked {
+                self.game.lock(who, pick.at);
+            }
+        }
+        for (who, pick) in picks.iter().enumerate() {
+            let player = &self.game.players[who];
+            if pick.step == step && player.locked && player.shown == Card::None {
+                self.game.show(who, pick.card, pick.target, now);
+            }
+        }
+    }
+
     /// What randomness is needed for now: the cards after this round, or the coin.
     fn wants(&self) -> Option<u8> {
         let drawing = self.game.phase == Phase::Wait && self.ready == [true; 2];
@@ -557,8 +629,8 @@ pub enum Refused {
     NotNow,
     #[msg("That was meant for another turn")]
     WrongTurn,
-    #[msg("That isn't the card you locked")]
-    NotThatCard,
+    #[msg("Your pick isn't private yet")]
+    NotPrivate,
     #[msg("That is the price of another coin")]
     WrongCoin,
     #[msg("The match isn't over")]
@@ -603,6 +675,18 @@ pub struct Accept<'info> {
         seeds = [TABLE, duel.key().as_ref()], bump
     )]
     pub table: UncheckedAccount<'info>,
+    /// CHECK: made here, filled in by the instruction and moved to the rollup.
+    #[account(
+        init, del, payer = rival, space = 8 + Pick::INIT_SPACE, owner = crate::ID,
+        seeds = [PICK, table.key().as_ref(), &[0]], bump
+    )]
+    pub pick0: UncheckedAccount<'info>,
+    /// CHECK: made here, filled in by the instruction and moved to the rollup.
+    #[account(
+        init, del, payer = rival, space = 8 + Pick::INIT_SPACE, owner = crate::ID,
+        seeds = [PICK, table.key().as_ref(), &[1]], bump
+    )]
+    pub pick1: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 
@@ -637,20 +721,35 @@ pub struct Refund<'info> {
 }
 
 #[derive(Accounts)]
-pub struct Act<'info> {
+pub struct Ready<'info> {
     pub player: Signer<'info>,
     #[account(mut)]
     pub table: Box<Account<'info, Table>>,
+    /// The player's own pick. It pays for its permission.
+    #[account(mut, seeds = [PICK, table.key().as_ref(), &[pick.who]], bump = pick.bump)]
+    pub pick: Box<Account<'info, Pick>>,
+    /// CHECK: the permission program checks the address.
+    #[account(mut)]
+    pub permission: UncheckedAccount<'info>,
+    /// CHECK: the address is fixed.
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub vault: UncheckedAccount<'info>,
+    /// CHECK: the address is fixed.
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
+    /// CHECK: the address is fixed.
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: UncheckedAccount<'info>,
 }
 
-impl Act<'_> {
-    /// Which of the two players this is.
-    fn seat(&self) -> Result<usize> {
-        let mut keys = self.table.keys.iter();
-        Ok(keys
-            .position(|key| *key == self.player.key())
-            .ok_or(Refused::NoSeat)?)
-    }
+#[derive(Accounts)]
+pub struct Lock<'info> {
+    pub player: Signer<'info>,
+    #[account(mut, constraint = pick.key == player.key() @ Refused::NoSeat)]
+    pub pick: Box<Account<'info, Pick>>,
+    /// CHECK: read by the instruction, which needs it to exist.
+    #[account(address = EphemeralPermission::find_pda(&pick.key()).0)]
+    pub permission: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -665,6 +764,10 @@ pub struct Tick<'info> {
             || oracle::FEEDS.get(table.coin as usize) == Some(feed.key) @ Refused::WrongCoin
     )]
     pub feed: UncheckedAccount<'info>,
+    #[account(seeds = [PICK, table.key().as_ref(), &[0]], bump = pick0.bump)]
+    pub pick0: Box<Account<'info, Pick>>,
+    #[account(seeds = [PICK, table.key().as_ref(), &[1]], bump = pick1.bump)]
+    pub pick1: Box<Account<'info, Pick>>,
 }
 
 #[vrf]

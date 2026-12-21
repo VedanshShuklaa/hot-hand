@@ -3,11 +3,10 @@
 
 use anchor_lang::{prelude::Pubkey, AccountSerialize};
 use hot_hand::rules::{Card, Match, LOG_SIZE};
-use hot_hand::{fingerprint, Duel, Stage, Table};
+use hot_hand::{Duel, Pick, Stage, Table};
 use serde_json::Value;
 
 const MATCHES: &str = include_str!("fixtures/matches.json");
-const FINGERPRINT: &str = "08d62b1d43e72a4aa9e5375b8af5f87a68ed62721d23802c466336a3d0fba145";
 const CARDS: [Card; 11] = [
     Card::None,
     Card::Buy,
@@ -145,15 +144,6 @@ fn every_step_matches_the_recording() {
     }
 }
 
-/// app/tests/chain.test.ts expects the same bytes from the browser.
-#[test]
-fn a_locked_card_has_the_fingerprint_the_browser_makes() {
-    let table = Pubkey::new_from_array([7; 32]);
-    let hash = fingerprint(&table, 9, 1, Card::Steal, Card::Sell, &[3; 32]);
-    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
-    assert_eq!(hex, FINGERPRINT);
-}
-
 /// Tables as the rollup stores them, which is what app/tests/chain.test.ts reads back.
 #[test]
 fn the_browser_is_tested_on_the_current_layout() {
@@ -174,7 +164,6 @@ fn the_browser_is_tested_on_the_current_layout() {
                 wallets: [key(1), key(2)],
                 keys: [key(3), key(4)],
                 ready: [true, i % 2 == 0],
-                locks: [[5; 32], [6; 32]],
                 since: 1_797_000_001,
                 asked: 1_797_000_002,
                 over: 1_797_000_003,
@@ -209,6 +198,24 @@ fn and_on_the_current_layout_of_a_duel() {
     duel.try_serialize(&mut bytes).unwrap();
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     keep("duel.json", format!("\"{hex}\"\n"));
+}
+
+#[test]
+fn and_on_the_current_layout_of_a_pick() {
+    let pick = Pick {
+        table: Pubkey::new_from_array([7; 32]),
+        bump: 252,
+        who: 1,
+        key: Pubkey::new_from_array([4; 32]),
+        step: 9,
+        card: Card::Steal,
+        target: Card::Sell,
+        at: 1_797_000_005,
+    };
+    let mut bytes = vec![];
+    pick.try_serialize(&mut bytes).unwrap();
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    keep("pick.json", format!("\"{hex}\"\n"));
 }
 
 /// Compares this with the stored fixture, or stores it when the tests run with WRITE=1.
