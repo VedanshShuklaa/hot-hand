@@ -5,10 +5,12 @@ import { Recording, type Feed } from './match/prices'
 import recorded from './match/recorded.json'
 import type { Table } from './match/table'
 import { Sound } from './sound'
+import { CHART_KINDS, CHART_NAMES, look, type ChartKind } from './ui/ticker'
 import { Director } from './stage/director'
 import { Stage } from './stage/stage'
 import { Flow, type Net, type Page } from './ui/flow'
 import { Hud, type Sheet } from './ui/hud'
+import { RulesView } from './ui/rules'
 
 const recording = (): Feed => new Recording(recorded.windows, recorded.hz, 10_000, Math.floor(Math.random() * recorded.windows.length))
 
@@ -28,7 +30,7 @@ async function reach(): Promise<Net | null> {
 
 async function main() {
   if (ALONE) await import('pixi.js/unsafe-eval')
-  const hud = new Hud(document.body), stage = new Stage(), sound = new Sound()
+  const hud = new Hud(document.body), stage = new Stage(), sound = new Sound(), rules = new RulesView(hud.root)
   hud.showPlaying(false)
   hud.showSheet(null)
   // Adding ?recorded to the address plays recorded prices, for a demo without a network.
@@ -60,14 +62,30 @@ async function main() {
     show: sheet => hud.showSheet(sheet && waking(sheet)),
     play: table => { sound.play(); director.begin(table) },
     tuck: on => director.tuck(on),
+    paid: (to, words) => director.paid(to, words),
+    rules: () => rules.open(),
     copy: text => navigator.clipboard.writeText(text).then(() => true, () => false),
     get address() { return location.href },
     goTo: address => history.replaceState(null, '', address),
   }
   const flow = new Flow(page, offline ? null : reach, practiceTable)
   const director = new Director(stage, hud, sound, result => flow.over(result))
-  hud.sound.textContent = sound.muted ? 'Sound off' : 'Sound on'
-  hud.sound.addEventListener('click', () => { sound.wake(); hud.sound.textContent = sound.toggle() ? 'Sound on' : 'Sound off' })
+  // How the charts draw is kept between visits.
+  const CHART_KEY = 'hot-hand chart'
+  const saved = (() => { try { return localStorage.getItem(CHART_KEY) } catch { return null } })()
+  if (CHART_KINDS.includes(saved as ChartKind)) look.kind = saved as ChartKind
+  const settings = () => hud.setSettings([
+    { label: 'Sound', options: ['On', 'Off'], chosen: sound.muted ? 1 : 0, choose: i => { sound.wake(); if ((i === 1) !== sound.muted) sound.toggle(); settings() } },
+    {
+      label: 'Chart', options: CHART_KINDS.map(k => CHART_NAMES[k]), chosen: CHART_KINDS.indexOf(look.kind), choose: i => {
+        look.kind = CHART_KINDS[i]
+        hud.ticker.redraw()
+        try { localStorage.setItem(CHART_KEY, CHART_KINDS[i]) } catch { /* a private window may keep nothing */ }
+        settings()
+      },
+    },
+  ])
+  settings()
 
   await Promise.all([fontsReady(), stage.start(hud.root)])
   const fit = () => { stage.resize(innerWidth, innerHeight); director.build() }

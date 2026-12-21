@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 
-const ABOUT = 'Hot Hand is a two-player card duel played on a moving price chart, against a practice rival. Each round you hold three cards such as Buy, Sell, Hold, Short or Steal, play one every ten seconds or watch it burn, and can sign with the devil for leverage. Bold comic-book art with a red devil, white gloves and flames. Fake money only, with recorded SOL prices.'
+const ABOUT = 'Hot Hand is a two-player card duel played on a moving price chart, against a practice rival. Each round you hold three cards such as Buy, Sell, Short or Steal, or stay out, play one every ten seconds or watch it burn, and can sign with the devil for leverage. Bold comic-book art with a red devil, white gloves and flames. Fake money only, with recorded SOL prices.'
 
 /** Puts the script and styles inside the HTML, so the page is a single file that needs no network. */
 const oneFile = (): Plugin => ({

@@ -68,6 +68,8 @@ export class DevilView {
   private mouth: Mouth = 'grin'
   private squash = new Spring(1, 420, 17)
   private moodLeft = 0
+  /** The face he goes back to once a passing one wears off. */
+  private resting: [Mouth, number] = ['grin', 0]
   private time = 0
   private nextBlink = 2
   private light = 0
@@ -93,6 +95,12 @@ export class DevilView {
     this.moodLeft = seconds
     this.brow.target = brow
   }
+  /** The face he keeps between passing ones, such as glee while your money sinks. Takes over now unless he is pulling another face. */
+  settle(mouth: Mouth, brow = 0) {
+    if (this.resting[0] === mouth && this.resting[1] === brow) return
+    this.resting = [mouth, brow]
+    if (this.moodLeft <= 0) this.feel(mouth, 0, brow)
+  }
   /** A quick nod, for a snap, a laugh or a jolt. */
   jolt(amount: number) { this.nod.v += amount * 420 }
   leanIn(on: boolean) { this.lean.target = on ? 1 : 0 }
@@ -106,7 +114,7 @@ export class DevilView {
   tick(dt: number) {
     this.time += dt
     for (const s of [this.lookX, this.lookY, this.brow, this.lean, this.nod, this.squash]) s.step(dt)
-    if (this.moodLeft > 0 && (this.moodLeft -= dt) <= 0) this.feel('grin', 0)
+    if (this.moodLeft > 0 && (this.moodLeft -= dt) <= 0) this.feel(this.resting[0], 0, this.resting[1])
     if (this.time > this.nextBlink + 0.12) this.nextBlink = this.time + 1.8 + Math.random() * 3.5
     const step = dt / (this.lightTarget > this.light ? 0.75 : 0.6)
     this.light = clamp(this.light + clamp(this.lightTarget - this.light, -step, step))

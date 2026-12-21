@@ -12,7 +12,8 @@
     "test": "vitest run",
     "balance": "bun sim/balance.ts",
     "record": "bun sim/record.ts",
-    "duel:local": "bun --env-file=.env.localnet sim/duel.ts"
+    "duel:local": "bun --env-file=.env.localnet sim/duel.ts",
+    "duel:devnet": "bun --env-file=.env.devnet sim/duel-devnet.ts"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

@@ -11,6 +11,7 @@ import { Stage, type Duel } from '../chain/program'
 import { Refused } from '../chain/rpc'
 import type { Installed, Wallet } from '../chain/wallet'
 import { COINS, RANDOM_COIN } from '../match/coins'
+import { End } from '../rules'
 import type { Table } from '../match/table'
 import type { Result } from '../stage/director'
 import type { Button, List, Sheet } from './hud'
@@ -24,6 +25,10 @@ export interface Page {
   play(table: Table): void
   /** Makes room on the title screen for a betting slip, or gives it back. */
   tuck(on: boolean): void
+  /** Shows the pot going to whoever won it, once Solana has paid it out: you, your rival, or back to both. */
+  paid(to: 'you' | 'rival' | 'both', words: string): void
+  /** Opens the pages that explain the game, over whatever is on screen. */
+  rules(): void
   /** Puts text on the clipboard. False when the browser would not. */
   copy(text: string): Promise<boolean>
   /** The address of the page, which can carry a bet. */
@@ -107,11 +112,11 @@ export class Flow {
     const current = this.turn()
     let mine: Unfinished[] = [], net: Net | null = null
     const render = () => current() && this.show({
-      big: note?.big ?? 'Buy, sell or hold. One card every 10 seconds.',
+      big: note?.big ?? 'Buy, sell or stay. One card every 10 seconds.',
       small: note?.small ?? (this.reach ? 'Bet SOL against a friend on a coin you both know. Most money after four rounds takes both bets.' : 'Most money after four rounds wins. Never trust the devil.'),
       link: note?.link,
       lists: net ? this.yours(net, mine) : [],
-      buttons: this.reach ? [this.betButton, this.practiceButton] : [{ label: 'Play', press: () => this.practice() }],
+      buttons: [...(this.reach ? [this.betButton, this.practiceButton] : [{ label: 'Play', press: () => this.practice() }]), this.rulesButton],
     })
     render()
     if (!this.reach) return
@@ -299,11 +304,13 @@ export class Flow {
     const current = this.turn(), { net, duel } = ending.live
     this.page.goTo(this.home)
     const render = (status: string, buttons: Button[] = []) => current() && this.ended(ending, status, buttons)
+    const since = Date.now()
     render('Solana is paying out now.')
     const slow = setTimeout(() => render('Solana is paying out now. That can take a minute. You can leave: the bet stays listed here until it is paid.'), SLOW_PAYOUT)
     void net.lobby.payout(duel, () => !current()).then(paid => {
       clearTimeout(slow)
-      if (paid) render('Paid out on Solana.')
+      if (!current()) return
+      if (paid) this.paidOut(ending, since)
       else render('It has not paid out by itself.', [this.payNow(ending)])
     })
   }
@@ -313,14 +320,22 @@ export class Flow {
     return {
       label: 'Pay out now',
       press: () => this.withWallet(net, wallet => {
-        const current = this.turn()
+        const current = this.turn(), since = Date.now()
         this.show({ big: `Confirm in ${wallet.name}`, small: 'This pays out both bets of the match. Anyone may do it, and the money goes where the match says.' })
         net.lobby.collect(wallet, duel).then(
-          () => current() && this.ended(ending, 'Paid out on Solana.'),
+          () => current() && this.paidOut(ending, since),
           e => current() && this.ended(ending, `The payout did not go through: ${reason(e)}`, [this.payNow(ending)]),
         )
       }),
     }
+  }
+
+  /** The bets are paid: shows the pot going to its winner, and says how fast Solana did it. */
+  private paidOut(ending: Ending, since: number) {
+    const { table, duel } = ending.live, m = table.match
+    const to = m.end === End.Void || m.winner < 0 ? 'both' : m.winner === table.me ? 'you' : 'rival'
+    this.page.paid(to, to === 'you' ? `+${sol(duel.stake * 2)}` : to === 'rival' ? 'Rival takes the pot' : 'Bets go back')
+    this.ended(ending, `Paid out on Solana in ${((Date.now() - since) / 1000).toFixed(1)} seconds.`)
   }
 
   private ended({ big, line, live }: Ending, status: string, buttons: Button[] = []) {
@@ -416,5 +431,6 @@ export class Flow {
   private get home() { return this.page.address.split('#')[0] }
   private get practiceButton(): Button { return { label: 'Practice', press: () => this.practice() } }
   private get betButton(): Button { return { label: 'Play for a bet', press: () => this.bet() } }
+  private get rulesButton(): Button { return { label: 'How to play', press: () => this.page.rules() } }
   private get again(): Button { return { label: 'Play again', press: () => (this.last === 'bet' ? this.bet() : this.practice()) } }
 }

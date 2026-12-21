@@ -41,6 +41,11 @@ class FakePage implements Page {
   show(sheet: Sheet | null) { this.sheets.push(sheet) }
   play(table: Table) { this.played.push(table); if ('close' in table) running.push(table as LiveTable) }
   tuck(on: boolean) { this.tucked = on }
+  /** Who the pot went to on screen, and what it said. */
+  pot?: [string, string]
+  paid(to: 'you' | 'rival' | 'both', words: string) { this.pot = [to, words] }
+  rulesShown = 0
+  rules() { this.rulesShown++ }
   async copy(text: string) { this.copied.push(text); return true }
   goTo(address: string) { this.address = address }
 
@@ -116,9 +121,15 @@ async function over(w: Awaited<ReturnType<typeof playing>>, winner: number) {
 describe('the title', () => {
   test('offers a bet and practice', async () => {
     const { page } = world().visit(ann)
-    expect(page.big).toBe('Buy, sell or hold. One card every 10 seconds.')
-    expect(page.labels()).toEqual(['Play for a bet', 'Practice'])
+    expect(page.big).toBe('Buy, sell or stay. One card every 10 seconds.')
+    expect(page.labels()).toEqual(['Play for a bet', 'Practice', 'How to play'])
     expect(page.sheet?.front).toBe(true)
+  })
+  test('shows how to play', async () => {
+    const { page } = world().visit(ann)
+    page.press('How to play')
+    expect(page.rulesShown).toBe(1)
+    expect(page.big).toBe('Buy, sell or stay. One card every 10 seconds.')
   })
   test('practice starts at once, on the coin last chosen on the slip', async () => {
     const w = world(), first = w.visit(ann)
@@ -135,7 +146,7 @@ describe('the title', () => {
   test('without a network there is only practice', async () => {
     const page = new FakePage(HOME), flow = new Flow(page, null, async () => ({}) as Table)
     await flow.start()
-    expect(page.labels()).toEqual(['Play'])
+    expect(page.labels()).toEqual(['Play', 'How to play'])
   })
 })
 
@@ -310,7 +321,10 @@ describe('after the match', () => {
     expect(w.a.page.sheet?.small).toMatch(/^You win 0\.1 SOL\. /)
     expect(w.b.page.sheet?.small).toMatch(/^Your rival takes both bets\. /)
     w.bank.duels.clear()
-    await until(() => w.a.page.sheet?.small?.endsWith('Paid out on Solana.') ?? false)
+    await until(() => /Paid out on Solana in [\d.]+ seconds\.$/.test(w.a.page.sheet?.small ?? ''))
+    expect(w.a.page.pot).toEqual(['you', '+0.1 SOL'])
+    await until(() => !!w.b.page.pot)
+    expect(w.b.page.pot).toEqual(['rival', 'Rival takes the pot'])
     expect(w.a.page.address).toBe(HOME)
     expect(w.a.page.sheet?.link?.href).toBe(`https://explorer/${ann.publicKey.toBase58()}`)
   })
@@ -320,8 +334,9 @@ describe('after the match', () => {
     w.bank.back.set(w.duel.address.toBase58(), w.rollup.table)
     await until(() => w.a.page.labels().includes('Pay out now'))
     w.a.page.press('Pay out now')
-    await until(() => w.a.page.sheet?.small?.endsWith('Paid out on Solana.') ?? false)
+    await until(() => /Paid out on Solana in [\d.]+ seconds\.$/.test(w.a.page.sheet?.small ?? ''))
     expect(w.bank.duels.size).toBe(0)
+    expect(w.a.page.pot).toEqual(['rival', 'Rival takes the pot'])
   })
   test('play again goes back to the same bet', async () => {
     const w = await playing()

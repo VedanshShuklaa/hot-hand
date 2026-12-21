@@ -193,9 +193,14 @@ export function drawCard(card: Card, w: number, h: number, options: FaceOptions 
     do g.font = `${size}px Shrikhand, Georgia`; while (g.measureText(name).width > w * 0.84 && (size *= 0.95))
     g.fillText(name, w / 2, split + 33 * u)
     g.fillStyle = text
-    const small = 15.5 * u
-    g.font = `600 ${small}px "Barlow Condensed", sans-serif`
-    const lines = wrap(g, EFFECTS[card], w * 0.84)
+    // Long effects get smaller type, so they never run into the name or off the bottom.
+    let small = 15.5 * u, lines: string[]
+    for (;;) {
+      g.font = `600 ${small}px "Barlow Condensed", sans-serif`
+      lines = wrap(g, EFFECTS[card], w * 0.84)
+      if (lines.length * small * 1.08 <= room - 42 * u || small < 9 * u) break
+      small *= 0.93
+    }
     const top = split + 33 * u + (room - 40 * u - lines.length * small * 1.08) / 2 + small
     lines.forEach((l, i) => g.fillText(l, w / 2, top + i * small * 1.08))
   })

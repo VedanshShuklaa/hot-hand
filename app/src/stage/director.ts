@@ -17,6 +17,7 @@ import { EFFECTS, NAMES, dollars, hint, split } from '../ui/words'
 import { burnAway, clawDeals, holdOut, sign, snap, steal, strike, type Cast, type Side } from './acts'
 import { CardView } from './card-view'
 import { Chart, type Level } from './chart'
+import type { Mouth } from '../art/devil'
 import { DevilView } from './devil-view'
 import { coins, matchbox, matchboxWidth, matchboxWords, popup, rain, shout, spark } from './fx'
 import { HandView } from './hand-view'
@@ -65,6 +66,10 @@ export class Director {
   private iconPop = [new Spring(1, 300, 14), new Spring(1, 300, 14)]
   private money = [new Spring(0, 150, 24), new Spring(0, 150, 24)]
   private roundStart = [0, 0]
+  /** How fast each purse is moving, in money per second, smoothed. */
+  private trend = [0, 0]
+  /** The face the devil keeps while the price runs, and for how long the money has called for a different one. */
+  private glee: { mouth: Mouth; brow: number; wanted: Mouth; since: number } = { mouth: 'grin', brow: 0, wanted: 'grin', since: 0 }
   private cost = new Cost()
   /** How far through the round each player got into the coin. */
   private since = [0, 0]
@@ -120,7 +125,9 @@ export class Director {
     } else this.build()
     this.hud.showSheet(null)
     this.hud.showPlaying(true)
+    this.hud.ticker.reset(table.coin.symbol)
     SIDES.forEach(side => { const v = worth(table.match, this.who(side)); this.money[side].set(v); this.roundStart[side] = v })
+    if (this.devil) this.calm()
   }
 
   /** Makes every actor for the current screen size, and puts them where the match says they are. */
@@ -442,21 +449,47 @@ export class Director {
     hud.showStay(turn && !ride && !this.ended && !table.mine && canLock(m, table.me, table.now))
     const text = table.stopped ? "The live price stopped coming in. The match goes on when it's back." : this.stealing ? 'Point at the card you want. If they play it this turn, you get nothing.' : hint(m, table.me, left, table.coin, table.mine?.card)
     hud.setHint(text, this.stealing || (hurry && this.burning(m, 0)))
+    hud.ticker.push(table.now, table.price, table.stopped ? 'stopped' : table.live ? 'live' : 'recorded')
+    hud.ticker.draw(dt)
     hud.setRound(`Round ${m.round + 1} of ${m.rules.rounds}. ${table.coin.symbol} at ${m.rules.boost[m.round]}x.${table.lag ? ` Your last card took ${table.lag} ms to lock.` : ''}`)
   }
 
+  /** Back to his plain grin, for a new round or a new match. */
+  private calm() {
+    this.glee = { mouth: 'grin', brow: 0, wanted: 'grin', since: 0 }
+    this.devil.settle('grin')
+  }
+  /** The devil roots against you: he grins wider as your money sinks this round, and grits his teeth as it grows. */
+  private gloat(swing: number, dt: number) {
+    const k = swing / (100 * DOLLAR), g = this.glee
+    const wanted: Mouth = k <= -0.06 ? 'laugh' : k <= -0.02 ? 'smirk' : k >= 0.04 ? 'grit' : 'grin'
+    if (wanted !== g.wanted) { g.wanted = wanted; g.since = 0 }
+    // A face has to be called for a moment before he pulls it, so a wobbling price does not make him twitch.
+    if (wanted === g.mouth || (g.since += dt) < 0.35) return
+    g.mouth = wanted
+    g.brow = { laugh: 0.7, smirk: 0.3, grit: -0.6, grin: 0 }[wanted]
+    this.devil.settle(g.mouth, g.brow)
+    // The worse it goes for you, the more he comes out of the dark to enjoy it.
+    this.devil.lightTarget = { laugh: 0.45, smirk: 0.2, grit: 0, grin: 0 }[wanted]
+    this.devil.leanIn(wanted === 'laugh')
+    if (wanted === 'laugh') this.devil.jolt(0.25)
+  }
   private showMoney(m: Match, dt: number) {
     const { l } = this.stage, now = SIDES.map(side => worth(m, this.who(side))), choosing = m.phase === Phase.Turn || m.phase === Phase.Draft
     for (const side of SIDES) {
       this.money[side].target = now[side]
       this.money[side].step(dt)
       this.hud.setPurse(side, dollars(Math.max(0, this.money[side].x)), split(m, this.who(side), this.table!.coin))
+      // Green while the money climbs, red while it falls, smoothed so a flat line goes back to white.
+      this.trend[side] += (this.money[side].v - this.trend[side]) * Math.min(1, dt * 4)
+      this.hud.setTrend(side, this.trend[side] > 0.8 * DOLLAR ? 1 : this.trend[side] < -0.8 * DOLLAR ? -1 : 0)
       const [x, y] = this.iconSpot(side), icon = this.icons[side]
       icon.pose(choosing && this.locked(m, side) ? 'fist' : 'open', 0.12)
       icon.view.position.set(x, y)
       icon.view.scale.set(this.iconPop[side].step(dt))
       icon.view.rotation = Math.sin(this.stage.time * 2.2 + side * 2) * 0.05
     }
+    if (m.phase === Phase.Turn) this.gloat(now[0] - this.roundStart[0], dt)
     const gap = now[0] - now[1], ahead = gap > DOLLAR ? 0 : gap < -DOLLAR ? 1 : this.leader
     if (ahead !== this.leader && m.phase !== Phase.Deal) void this.takeLead(ahead as Side)
     if (this.burningIcon >= 0) {
@@ -636,12 +669,18 @@ export class Director {
     const { stage } = this
     this.stealing = false
     this.chart.shown = false
+    this.calm()
     if (m.phase === Phase.Over) return
     for (const side of SIDES) {
       const now = worth(m, this.who(side)), change = Math.round((now - this.roundStart[side]) / DOLLAR), [x, y] = this.besidePurse(side)
       this.roundStart[side] = now
       if (change) void popup(stage, `${change > 0 ? '+' : '−'}$${Math.abs(change)}`, change > 0 ? '#9dffbe' : '#ffb3a6', x, y, side ? 30 : 42)
     }
+    // The round lands with a thump and the score so far.
+    const { l } = stage, gap = Math.round((worth(m, this.who(0)) - worth(m, this.who(1))) / DOLLAR)
+    stage.freeze(0.07)
+    stage.punch(0, 7)
+    void shout(stage, gap > 0 ? `You lead by $${gap}` : gap < 0 ? `Rival leads by $${-gap}` : 'Dead even', gap > 0 ? C.mustard : C.creamLight, l.w / 2, l.h * (l.wide ? 0.2 : 0.17), l.wide ? 46 : 32, 1)
     this.devil.lightTarget = 1
     this.devil.leanIn(true)
     this.devil.feel('smirk', 1.1, -0.4)
@@ -740,7 +779,7 @@ export class Director {
     this.dismiss()
     const text = off ? 'Called off' : draw ? (m.end === End.Knockout ? 'The devil wins' : 'A draw') : won ? 'You win!' : 'You lose'
     const words = (from: number) => {
-      const size = (l.wide ? 120 : 70) * s * (text.length > 9 ? 0.66 : 1), title = stage.sprite(stage.art.title(text, size, won ? C.mustard : C.creamLight), 'shouts', l.w / 2, l.h * (l.wide ? 0.3 : 0.33)), pop = new Spring(from, 260, 13)
+      const size = (l.wide ? 120 : 70) * s * (text.length > 9 ? 0.66 : 1), title = stage.sprite(stage.art.title(text, size, won ? C.mustard : C.creamLight), 'shouts', l.w / 2, l.h * (l.wide ? 0.16 : 0.21)), pop = new Spring(from, 260, 13)
       pop.target = 1
       let last = 0
       void stage.run(1.4, k => { pop.step((k - last) * 1.4); last = k; title.scale.set(stage.calm ? 1 : pop.x); title.rotation = -0.04 * pop.x })
@@ -758,12 +797,22 @@ export class Director {
       words(0.1)
       stage.punch(0, 9)
       stage.kick(1.5)
-      if (won) { sound.win(); rain(stage, 2.6); this.devil.feel('grit', 4, -0.6) }
-      else { sound.lose(); this.devil.feel('laugh', 2.6, 0.7) }
+      if (won) { sound.win(); rain(stage, 2.6); this.devil.feel('grit', 4, -0.6); this.devil.settle('grit', -0.4) }
+      else { sound.lose(); this.devil.feel('laugh', 2.6, 0.7); this.devil.settle('smirk', 0.3) }
       hud.say(off ? text : `${text} ${dollars(mine)} to ${dollars(theirs)}.`)
       await stage.wait(0.9)
       tell()
     })()
+  }
+
+  /** Once Solana has paid out, the pot flies from the table to whoever won it, with the amount. */
+  paid(to: 'you' | 'rival' | 'both', words: string) {
+    const { stage, sound } = this, { l } = stage, from = () => [l.w / 2, l.h * (l.wide ? 0.6 : 0.5)] as const
+    for (const side of SIDES) if (to === 'both' || (to === 'you') === (side === 0)) coins(stage, from, () => this.purse(side), 14, () => sound.coin())
+    void shout(stage, words, to === 'rival' ? C.creamLight : C.mustard, l.w / 2, l.h * (l.wide ? 0.44 : 0.4), l.wide ? 56 : 36, 1.8)
+    stage.freeze(0.06)
+    stage.punch(0, 8)
+    if (to === 'you') rain(stage, 2)
   }
 
   /** The winner's glove comes up in flames. */

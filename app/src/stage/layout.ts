@@ -22,6 +22,8 @@ export interface Layout {
   title: Box; rivalMoney: Box; myMoney: Box; hint: Box
   /** The Stay button, beside the help line. */
   stay: Box
+  /** The small panel with the coin's real price. */
+  ticker: Box
 }
 
 const CARD = 1.38, MINI = 1.3
@@ -41,9 +43,13 @@ export function layout(w: number, h: number): Layout {
 function wide(w: number, h: number): Layout {
   const s = Math.min(Math.max(Math.min(w / 1280, h / 720), 0.5), 2), cx = w / 2, edge = 28 * s
   const card = { w: 150 * s, h: 150 * CARD * s }, mini = { w: 62 * s, h: 62 * MINI * s }
-  const table = h - card.h - 22 * s, timer = { x0: cx - 330 * s, x1: cx + 330 * s, y: table - 10 * s }
+  // The table stands a little higher than the cards need, to make room for the price panel beside them.
+  const table = h - card.h - 58 * s, timer = { x0: cx - 330 * s, x1: cx + 330 * s, y: table - 10 * s }
   const chart = { x: edge, y: 112 * s, w: w - edge * 2, h: timer.y - 22 * s - 112 * s }
-  const side = cx + card.w * 1.5 + 34 * s, pick = 172 * s
+  const side = cx + card.w * 1.5 + 34 * s, pick = 172 * s, across = w - side - edge
+  // Beside your cards: the hint with Stay on one row, and the price panel filling the rest of the corner.
+  const line = { y: table + 10 * s, h: 72 * s }, below = line.y + line.h + 10 * s
+  const ticker = { x: side, y: below, w: across, h: h - 12 * s - below }
   return {
     w, h, wide: true, s, chart, card, mini, table, timer,
     down: { w: 84 * s, h: 84 * CARD * s },
@@ -55,8 +61,9 @@ function wide(w: number, h: number): Layout {
     title: { x: w - edge - 250 * s, y: 10 * s, w: 250 * s, h: 92 * s },
     rivalMoney: { x: edge, y: 10 * s, w: 250 * s, h: 92 * s },
     myMoney: { x: edge, y: h - 152 * s, w: 290 * s, h: 140 * s },
-    hint: { x: side, y: h - 152 * s, w: w - side - edge, h: 84 * s },
-    stay: { x: side, y: h - 62 * s, w: 132 * s, h: 48 * s },
+    hint: { x: side, y: line.y, w: across - 146 * s, h: line.h },
+    stay: { x: w - edge - 132 * s, y: line.y + (line.h - 48 * s) / 2, w: 132 * s, h: 48 * s },
+    ticker,
   }
 }
 
@@ -79,6 +86,8 @@ function tall(w: number, h: number): Layout {
     devil,
     title: { x: edge, y: 8 * s, w: w - edge * 2, h: 36 * s },
     rivalMoney: { x: edge, y: 50 * s, w: w - edge * 2 - mini.w * 3 - 24 * s, h: 74 * s },
+    // In the top corner of the chart, under your rival's cards.
+    ticker: { x: w - edge - 124 * s, y: chart.y + 4 * s, w: 124 * s, h: 112 * s },
   }
 }
 

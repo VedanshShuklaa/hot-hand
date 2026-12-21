@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js'
+import { Container, FillPattern, Graphics, Sprite } from 'pixi.js'
 import { C, clamp, lerp } from '../art/ink'
 import { ONE, type Card } from '../rules'
 import type { Art, Who } from './art'
@@ -6,6 +6,10 @@ import type { Fire } from './fire'
 import { chartX, waiting, type Layout, type Spot } from './layout'
 import { fit } from './scale'
 import { Spring } from './spring'
+import { candles, look } from '../ui/ticker'
+
+/** How many candles fit across a round when the chart draws candles or bars. */
+const CANDLES = 64
 
 /** The level that matters to you: where you bought, or where your bet on a fall started. */
 export interface Level { index: number; label: string; since: number; up: boolean }
@@ -59,8 +63,19 @@ export class Chart {
   rush = 0
 
   /** A part of the chart for every card, and one more in which you only ride. */
+  /** Comic-book dots over the colour between the line and your level: dark green where you are up, dark red where you are down. */
+  private dots: [FillPattern, FillPattern]
+
   constructor(private art: Art, private l: Layout, private fire: Fire, private cards: number) {
     const s = l.s
+    const tile = (colour: string) => new FillPattern({
+      texture: art.picture(`dots ${colour}`, 16, 16, g => {
+        g.fillStyle = colour
+        for (const [x, y] of [[4, 4], [12, 12]]) { g.beginPath(); g.arc(x, y, 2.7, 0, Math.PI * 2); g.fill() }
+      }),
+      repetition: 'repeat',
+    })
+    this.dots = [tile('rgba(6, 74, 40, 0.62)'), tile('rgba(110, 16, 22, 0.6)')]
     this.count = new Sprite({ anchor: 0.5, alpha: 0 })
     this.tag = new Sprite({ anchor: { x: 0, y: 0.5 } })
     this.note = new Sprite({ anchor: { x: 1, y: 0.5 }, visible: false })
@@ -110,6 +125,27 @@ export class Chart {
     this.countPop.x = 1.5
   }
 
+  /** The same prices as candles or bars: one for each short stretch of the round, thick and inked like the rest. */
+  private drawCandles(state: ChartState, s: number) {
+    const { line } = this, step = 1 / CANDLES, slot = this.x(step) - this.x(0), body = Math.max(3 * s, slot * 0.62)
+    const down = state.hot ? C.ink : C.red, rim = state.leveraged ? C.mustard : C.ink
+    for (const k of candles([...this.points, [state.at, state.index]], step)) {
+      const x = this.x(k.t + step / 2), rise = k.close >= k.open, fill = rise ? C.green : down
+      const yHigh = this.y(k.high), yLow = this.y(k.low), yOpen = this.y(k.open), yClose = this.y(k.close)
+      if (look.kind === 'candles') {
+        line.moveTo(x, yHigh).lineTo(x, yLow).stroke({ width: 3 * s, color: rim, cap: 'round' })
+        const top = Math.min(yOpen, yClose), tall = Math.max(3 * s, Math.abs(yClose - yOpen))
+        line.roundRect(x - body / 2, top, body, tall, 2 * s).fill(fill).stroke({ width: 2.5 * s, color: rim })
+      } else {
+        const half = body / 2
+        for (const [width, color] of [[8 * s, rim], [3.5 * s, fill]] as const) {
+          line.moveTo(x, yHigh).lineTo(x, yLow).moveTo(x - half, yOpen).lineTo(x, yOpen).moveTo(x, yClose).lineTo(x + half, yClose)
+          line.stroke({ width, color, cap: 'round', join: 'round' })
+        }
+      }
+    }
+  }
+
   tick(dt: number, state: ChartState) {
     const { l, under, line } = this, { chart, s } = l, last = this.points[this.points.length - 1]
     this.view.alpha = this.fade.step(dt)
@@ -156,7 +192,10 @@ export class Chart {
         const side = above ? Math.min : Math.max, area: number[] = [this.x(from), floor]
         for (const [t, v] of this.points) if (t >= from) area.push(this.x(t), side(this.y(v), floor))
         area.push(this.tip[0], side(this.tip[1], floor), this.tip[0], floor)
-        if (area.length > 6) under.poly(area).fill(above === level.up ? { color: C.green, alpha: 0.7 } : { color: state.hot ? C.ink : C.red, alpha: state.hot ? 0.42 : 0.62 })
+        if (area.length < 8) continue
+        const good = above === level.up
+        under.poly(area).fill(good ? { color: C.green, alpha: 0.62 } : { color: state.hot ? C.ink : C.red, alpha: state.hot ? 0.42 : 0.55 })
+        if (!state.hot) under.poly(area).fill(this.dots[good ? 0 : 1])
       }
     }
     if (inView) dashes(under, chart.x, zero, chart.x + chart.w, 10 * s, 7 * s)
@@ -188,10 +227,12 @@ export class Chart {
     const path = this.points.map(([t, v]) => [this.x(t), this.y(v)] as const)
     path.push(this.tip)
     const trace = () => path.forEach(([x, y], i) => (i ? line.lineTo(x, y) : line.moveTo(x, y)))
-    trace()
-    line.stroke({ width: 11 * s, color: C.ink, cap: 'round', join: 'round' })
-    trace()
-    line.stroke({ width: 5 * s, color: state.leveraged ? C.mustard : C.creamLight, cap: 'round', join: 'round' })
+    if (look.kind === 'line') {
+      trace()
+      line.stroke({ width: 11 * s, color: C.ink, cap: 'round', join: 'round' })
+      trace()
+      line.stroke({ width: 5 * s, color: state.leveraged ? C.mustard : C.creamLight, cap: 'round', join: 'round' })
+    } else this.drawCandles(state, s)
     if (state.leveraged && state.running) this.fire.burnLine(path.slice(-70), 24 * s, dt * 0.8, 0.95)
 
     for (const p of this.placed) {
