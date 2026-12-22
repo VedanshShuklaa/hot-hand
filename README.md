@@ -4,12 +4,15 @@ A card duel for two players on a live coin price, played for a real bet. Both pl
 
 It runs on Solana devnet only. Nothing here uses real money.
 
+Play it at https://hot-hand-rust.vercel.app, or watch the pitch and a full match at https://youtu.be/IwbK_PJKjrY.
+
 ## How it uses MagicBlock
 
-- **Bets stay on Solana.** The program holds both bets in the duel's account. When the second player locks their bet, the match table is delegated to MagicBlock's Ephemeral Rollup in Asia (`devnet-as`). The program accepts no other rollup, because whoever runs the rollup decides what comes back from it.
+- **Bets stay on Solana.** The program holds both bets in the duel's account. When the second player locks their bet, the match table is delegated to MagicBlock's Private Ephemeral Rollup on devnet (`devnet-tee`, validator `MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo`), which runs inside a TEE. The program accepts no other rollup, because whoever runs the rollup decides what comes back from it.
 - **Every card is a transaction on the rollup.** A key made by the browser signs the cards, so the wallet is asked only to lock the bet. On a local rollup a card lands in about 5 ms.
 - **Prices come from MagicBlock's price oracle on the rollup.** The program reads the price inside the transaction that rings each bell, and a bell only rings on a price published at or after it.
-- **Cards stay hidden until the bell.** A player first sends a fingerprint of their card (a hash with a secret salt), then shows the card once both have locked. Nobody can see the other's card, and a card locked but never shown costs two cards.
+- **Cards stay hidden until the bell.** Each player gets a `Pick` account on the private rollup, with a permission whose only member is their browser's key. A locked card goes into it, so the rival, and anyone else, can't read it; to a stranger even the lock transaction comes back as an empty shell. When both have locked, the transaction that rings the bell reads both picks and turns the cards over together.
+- **The browser logs in to the private rollup.** It answers a challenge with its key and gets a token, and the rollup only shows that key the accounts its permissions allow.
 - **Randomness comes from MagicBlock's VRF.** It deals the cards and draws the coin when the players chose a random one. Each request is bound to its match and round.
 - **A crank keeps the match moving** with both tabs closed, and ends it.
 - **The payout is one intent.** At the end the table is committed and undelegated together, and an action after the undelegation pays the bets out on Solana. If that action is dropped, anyone can call `settle`, and the money still goes where the match says. If a table never comes back from the rollup, either player can take their bet back after an hour.
@@ -35,7 +38,7 @@ npm install -g @magicblock-labs/ephemeral-validator
 local/run.sh
 ```
 
-That starts a Solana validator, a rollup and the randomness service, and copies the live prices of the five coins into them. It never touches devnet or your own wallet. When it says it is ready, use another terminal:
+That starts a Solana validator, a rollup and the randomness service, and copies the live prices of the five coins into them. It never touches devnet or your own wallet. The local rollup has no private permissions, so cards are not hidden there, and this mode has not been tested since the switch to the private rollup. When it says it is ready, use another terminal:
 
 ```sh
 cd app
@@ -54,7 +57,7 @@ cd app
 pnpm build        # the site, in app/dist
 ```
 
-Deploying takes a refundable deposit of about 3.4 SOL. A player needs a Solana wallet in the browser (Phantom, Solflare or Backpack) set to devnet, with the bet plus about 0.002 SOL to offer a duel, or the bet plus about 0.01 SOL to accept one. Nearly all of that extra comes back after the match.
+Deploying takes a refundable deposit of about 3.4 SOL. A player needs a Solana wallet in the browser (Phantom, Solflare or Backpack) set to devnet, with the bet plus about 0.002 SOL to offer a duel, or the bet plus about 0.02 SOL to accept one. Accepting pays about 0.015 SOL of storage for the table and the two picks; all but about 0.004 SOL of it comes back after the match.
 
 ## Test it
 
@@ -72,9 +75,20 @@ cargo test --manifest-path rollup-tests/Cargo.toml
 
 After changing a rule, change it in both `app/src/rules.ts` and `programs/hot-hand/src/rules.rs`, and run `pnpm record` in `app`. The replay fails at the first step where the two differ.
 
+## On devnet
+
+Eight real matches have been played on devnet with 0.05 SOL a side. In all of them the rival never read one of the 240 locked cards, a lock reached the rollup in about 0.1 s, and the winner was paid about 9 s after the match ended, in a transaction signed only by the private rollup's validator. The match in the video was paid out in [this transaction](https://explorer.solana.com/tx/2quSrVweEE1WsgXvcK8MJ5AAqi2wAAJzBtBzsDiuSpUjYcGP1JNmPhhUCF1Shzdc7q6iTEHNzB9ceM5Xz7EoQdLG?cluster=devnet): its logs show the table coming back from the rollup (`ProcessUndelegation`) and then `Settle`.
+
+The program is `HsapXhzDH9xagDUGFTXAFKXNUfGpDxjaKDpdU2tfiw7U`. To play a match between two bots on devnet and print what each side and a stranger can read, give it two throwaway keypair files with at least 2 devnet SOL each:
+
+```sh
+cd app
+DEBUG=1 KEY0=a.json KEY1=b.json pnpm duel:devnet
+```
+
 ## What it trusts
 
-- The rollup in Asia runs the match. Its operator could change a result, as with any rollup. The program accepts only that rollup, so a player can't bring one of their own.
+- MagicBlock's private rollup runs the match. Its operator could change a result, as with any rollup, and the TEE is what keeps the picks private. The program accepts only that validator, so a player can't bring a rollup of their own.
 - A bot can play for you. Friend links are the main way to play, and only someone with the link can take a friend's bet.
 
 ## Where things are
