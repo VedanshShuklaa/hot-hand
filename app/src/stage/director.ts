@@ -836,14 +836,16 @@ export class Director {
     if (this.stage.calm) return
     view.tiltY.target = x * 0.34
     view.tiltX.target = -y * 0.26
-    if (this.offers.includes(view)) { view.size.target *= 1.1; view.lift.target = 1.5 }
+    if (this.offers.includes(view)) { view.size.target = this.offerSize(view) * 1.1; view.lift.target = 1.5 }
   }
   private unpoint(view: CardView | undefined) {
     this.hover = -1
     if (!view) return
     view.tiltX.target = view.tiltY.target = 0
-    if (this.offers.includes(view)) { const { l } = this.stage; view.size.target = (l.draft.w / l.card.w) * (this.offers[2] === view ? 1.05 : 1); view.lift.target = 1 }
+    if (this.offers.includes(view)) { view.size.target = this.offerSize(view); view.lift.target = 1 }
   }
+  /** A draft card's resting size; hover multiplies this, never the current target, since pointermove fires many times. */
+  private offerSize(view: CardView) { const { l } = this.stage; return (l.draft.w / l.card.w) * (this.offers[2] === view ? 1.05 : 1) }
   private no(view: CardView) { view.turn.v += 7; this.sound.no() }
 
   private pressHand(i: number) {
